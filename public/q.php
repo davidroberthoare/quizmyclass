@@ -35,6 +35,9 @@ try {
             (int) $room['id'],
             (int) $user['id'],
         );
+        if ($user !== null && $role !== 'owner') {
+            $rooms->join((int) $room['id'], (int) $user['id']);
+        }
         // Outside editing mode nobody sees the question list; viewers get quiz mode instead.
         $roomQuestions = ($user === null || $room['state'] !== 'editing')
             ? []

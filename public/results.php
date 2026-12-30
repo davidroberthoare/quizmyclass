@@ -154,9 +154,15 @@ endif;
 
 // ---- Overview ----
 $summary = $results->summary($revisionId, (int) $user['id']);
-$students = $results->students($revisionId, (int) $user['id']);
+$isLatest = $revisionId === (int) $revisions[0]['id'];
+$students = $results->classList((int) $room['id'], $revisionId, (int) $user['id'], $isLatest);
+$live = $isLatest && $room['state'] === 'active';
 $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
 ?>
+<?php if ($live): ?>
+    <p class="form-hint no-print" data-live-status role="status">Updates every few seconds while the quiz is live.</p>
+<?php endif; ?>
+<div <?= $live ? 'data-live-results' : '' ?>>
 <div class="stats" role="group" aria-label="Results summary">
     <div class="stat"><strong><?= $summary['students'] ?></strong><span>Students</span></div>
     <div class="stat"><strong><?= $summary['attempts'] ?></strong><span>Submitted attempts</span></div>
@@ -177,25 +183,41 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
     </span>
 </div>
 <?php if ($students === []): ?>
-    <div class="empty-state"><h2>No submissions yet</h2><p>Student scores will appear here as attempts are submitted.</p></div>
+    <div class="empty-state"><h2>Nobody here yet</h2><p>Students appear when they open the quiz link.</p></div>
 <?php else: ?>
-    <div class="data-table card">
+    <div class="data-table card student-table">
         <table>
             <thead>
-                <tr><th>Student</th><th class="numeric-cell">Attempts</th><th class="numeric-cell">Best</th><th class="numeric-cell">%</th><th>Last submitted</th></tr>
+                <tr><th>Student</th><th>Progress</th><th class="numeric-cell">Attempts</th><th class="numeric-cell">Best</th><th class="numeric-cell">%</th><th>Last submitted</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($students as $row): ?>
-                    <?php $percent = (float) $row['max_score'] > 0 ? round(100 * (float) $row['best_score'] / (float) $row['max_score']) : 0; ?>
+                    <?php $percent = $row['best_score'] !== null && (float) $row['max_score'] > 0 ? round(100 * (float) $row['best_score'] / (float) $row['max_score']) . '%' : '–'; ?>
                     <tr>
                         <td>
-                            <a class="external" href="<?= $e($revisionUrl . '&student=' . (int) $row['user_id']) ?>"><?= $e($row['display_name']) ?></a>
+                            <?php if ($row['state'] === 'not_started'): ?>
+                                <?= $e($row['display_name']) ?>
+                            <?php else: ?>
+                                <a class="external" href="<?= $e($revisionUrl . '&student=' . (int) $row['user_id']) ?>"><?= $e($row['display_name']) ?></a>
+                            <?php endif; ?>
                             <div class="cell-sub"><?= $e($row['email']) ?></div>
                         </td>
-                        <td class="numeric-cell"><?= (int) $row['attempts'] ?></td>
-                        <td class="numeric-cell"><?= $e($pts((float) $row['best_score'])) ?> / <?= $e($pts((float) $row['max_score'])) ?></td>
-                        <td class="numeric-cell"><?= $percent ?>%</td>
-                        <td><?= $e($when($row['last_at'])) ?></td>
+                        <td data-label="Progress">
+                            <?php if ($row['state'] === 'working'): ?>
+                                <?= View::chip('Working', 'orange') ?> <?= (int) $row['answered'] ?> of <?= count($questions) ?>
+                                <?php if (!empty($row['deadline_at'])): ?>
+                                    <div class="cell-sub"><?= (int) max(0, ceil((strtotime((string) $row['deadline_at']) - time()) / 60)) ?> min left</div>
+                                <?php endif; ?>
+                            <?php elseif ($row['state'] === 'finished'): ?>
+                                <?= View::chip('Finished', 'green') ?>
+                            <?php else: ?>
+                                <?= View::chip('Not started', 'gray') ?>
+                            <?php endif; ?>
+                        </td>
+                        <td class="numeric-cell" data-label="Attempts"><?= (int) $row['attempts'] ?></td>
+                        <td class="numeric-cell" data-label="Best"><?= $row['best_score'] === null ? '–' : $e($pts((float) $row['best_score'])) . ' / ' . $e($pts((float) $row['max_score'])) ?></td>
+                        <td class="numeric-cell" data-label="Percent"><?= $percent ?></td>
+                        <td data-label="Last submitted"><?= $row['last_at'] === null ? '–' : $e($when($row['last_at'])) ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -243,7 +265,9 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
     </div>
 <?php endforeach; ?>
 
-<?php if ($students !== []): ?>
+</div>
+
+<?php if ($summary['attempts'] + $summary['in_progress'] > 0): ?>
     <form action="/results/reset.php" method="post" class="no-print"
           data-confirm="Permanently delete ALL attempts for this version? Student scores cannot be recovered.">
         <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
@@ -252,4 +276,4 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
         <div class="block"><button class="button color-red" type="submit">Reset all results for this version</button></div>
     </form>
 <?php endif; ?>
-<?php View::end();
+<?php View::end('', $live ? ['/assets/js/results.js'] : []);

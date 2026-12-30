@@ -46,6 +46,49 @@ final class ResultsRepository
     }
 
     /**
+     * Everyone the teacher should see for a version: submitted, still working and, for the latest
+     * version ($wholeClass), students who have not started.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function classList(int $roomId, int $revisionId, int $ownerId, bool $wholeClass): array
+    {
+        $roster = $wholeClass
+            ? "u.id IN (SELECT user_id FROM room_memberships WHERE room_id = :room AND role = 'student') OR "
+            : '';
+        $statement = $this->database->prepare(
+            'SELECT u.id AS user_id, u.display_name, u.email FROM users u WHERE u.id != :owner AND (' . $roster .
+            'u.id IN (SELECT user_id FROM quiz_attempts WHERE revision_id = :rev)) ' .
+            'ORDER BY u.display_name COLLATE NOCASE, u.id'
+        );
+        $statement->execute(['owner' => $ownerId, 'rev' => $revisionId] + ($wholeClass ? ['room' => $roomId] : []));
+        $finished = array_column($this->students($revisionId, $ownerId), null, 'user_id');
+        $open = $this->database->prepare(
+            'SELECT a.user_id, a.deadline_at, ' .
+            '(SELECT COUNT(*) FROM quiz_answers x WHERE x.attempt_id = a.id) AS answered ' .
+            "FROM quiz_attempts a WHERE a.revision_id = :rev AND a.status = 'in_progress'"
+        );
+        $open->execute(['rev' => $revisionId]);
+        $working = array_column($open->fetchAll(), null, 'user_id');
+
+        $list = [];
+        foreach ($statement->fetchAll() as $person) {
+            $id = (int) $person['user_id'];
+            $done = $finished[$id] ?? null;
+            $list[] = $person + [
+                'attempts' => (int) ($done['attempts'] ?? 0),
+                'best_score' => $done['best_score'] ?? null,
+                'max_score' => $done['max_score'] ?? null,
+                'last_at' => $done['last_at'] ?? null,
+                'state' => isset($working[$id]) ? 'working' : ($done === null ? 'not_started' : 'finished'),
+                'answered' => isset($working[$id]) ? (int) $working[$id]['answered'] : null,
+                'deadline_at' => $working[$id]['deadline_at'] ?? null,
+            ];
+        }
+        return $list;
+    }
+
+    /**
      * @return array{students: int, attempts: int, in_progress: int, average_best: float|null, highest: float|null, lowest: float|null}
      */
     public function summary(int $revisionId, int $ownerId): array

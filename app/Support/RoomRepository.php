@@ -138,6 +138,15 @@ final class RoomRepository
         return $statement->fetchAll();
     }
 
+    /** Opening a quiz link adds a student to its class list, so the teacher can see who has not started. */
+    public function join(int $roomId, int $userId): void
+    {
+        $this->database->prepare(
+            'INSERT OR IGNORE INTO room_memberships (room_id, user_id, role, created_at) ' .
+            "VALUES (:room, :user, 'student', :now)"
+        )->execute(['room' => $roomId, 'user' => $userId, 'now' => gmdate('Y-m-d\TH:i:s\Z')]);
+    }
+
     public function roleForUser(int $roomId, int $userId): string
     {
         $statement = $this->database->prepare(
