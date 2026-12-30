@@ -22,7 +22,7 @@ $correct = isset($answer['correct_index']) ? [(int) $answer['correct_index']] : 
 $editUrl = '/questions/editor.php?room=' . rawurlencode((string) $room['slug']) . '&id=' . $id;
 $points = (float) $question['points'];
 ?>
-<li data-question-id="<?= $id ?>" data-status="<?= $e($question['status']) ?>" <?= $isOwner ? '' : 'class="no-sorting"' ?>>
+<li data-question-id="<?= $id ?>" data-status="<?= $e($question['status']) ?>" data-author-id="<?= (int) $question['author_id'] ?>" <?= $isOwner ? '' : 'class="no-sorting"' ?>>
     <div class="item-content">
         <div class="item-inner question-item">
             <div class="question-meta">

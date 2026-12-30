@@ -21,6 +21,26 @@ if ($isOwner) {
 }
 ?>
 <?php if ($isOwner && $roomQuestions !== []): ?>
+    <?php
+    $authors = [];
+    foreach ($roomQuestions as $q) {
+        $authorId = (int) $q['author_id'];
+        $authors[$authorId] ??= ['name' => $authorId === (int) $user['id'] ? 'You' : (string) $q['author_name'], 'count' => 0];
+        $authors[$authorId]['count']++;
+    }
+    uasort($authors, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+    ?>
+    <?php if (count($authors) > 1): ?>
+        <label class="author-filter">
+            <span>Written by</span>
+            <select data-author-filter>
+                <option value="">Everyone (<?= count($roomQuestions) ?>)</option>
+                <?php foreach ($authors as $authorId => $author): ?>
+                    <option value="<?= $authorId ?>"><?= $e($author['name']) ?> (<?= $author['count'] ?>)</option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+    <?php endif; ?>
     <div class="toolbar-actions" role="group" aria-label="Show questions">
         <?php foreach ([
             'all' => ['All', count($roomQuestions)],
@@ -29,7 +49,7 @@ if ($isOwner) {
             'approved' => ['Approved', $counts['approved']],
         ] as $key => [$text, $count]): ?>
             <button class="button button-small <?= $key === 'all' ? 'button-fill' : 'button-tonal' ?>" type="button"
-                    data-filter="<?= $key ?>" aria-pressed="<?= $key === 'all' ? 'true' : 'false' ?>"><?= $e($text) ?> (<?= $count ?>)</button>
+                    data-filter="<?= $key ?>" aria-pressed="<?= $key === 'all' ? 'true' : 'false' ?>"><?= $e($text) ?> (<span data-filter-count><?= $count ?></span>)</button>
         <?php endforeach; ?>
     </div>
 <?php elseif (!$isOwner): ?>

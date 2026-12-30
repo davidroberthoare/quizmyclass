@@ -230,6 +230,29 @@ button.link {
     opacity: 0.75;
 }
 
+.author-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 16px 12px;
+    font-size: 14px;
+}
+
+.author-filter select {
+    -webkit-appearance: menulist;
+    appearance: menulist;
+    flex: 1;
+    min-width: 0;
+    max-width: 320px;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: 8px;
+    background: var(--f7-page-bg-color);
+    color: inherit;
+    font: inherit;
+}
+
 .toolbar-actions {
     display: flex;
     flex-wrap: wrap;

@@ -9,6 +9,8 @@
 
     const roomSlug = page.dataset.roomSlug;
     let currentFilter = 'all';
+    // Moving only makes sense while every question is on screen.
+    const reorderable = () => currentFilter === 'all' && !document.querySelector('[data-author-filter]')?.value;
     const csrfToken = page.dataset.roomCsrf;
 
     // ---- A student opening the quiz joins its class list (see public/rooms/join.php) ----
@@ -93,10 +95,10 @@
             const moveButtons = [];
             // Reordering only makes sense when the whole list is showing.
             const item = button.closest('li');
-            if (currentFilter === 'all' && item.previousElementSibling) {
+            if (reorderable() && item.previousElementSibling) {
                 moveButtons.push({ text: 'Move up', onClick: move('up') });
             }
-            if (currentFilter === 'all' && item.nextElementSibling) {
+            if (reorderable() && item.nextElementSibling) {
                 moveButtons.push({ text: 'Move down', onClick: move('down') });
             }
 
@@ -118,13 +120,25 @@
     // ---- Filters (owner) and keeping your place after an action ----
     const filterButtons = page.querySelectorAll('[data-filter]');
     const storeKey = `qmc:${roomSlug}`;
+    const authorSelect = page.querySelector('[data-author-filter]');
     const applyFilter = (name) => {
         currentFilter = name;
+        const author = authorSelect?.value || '';
+        const items = [...page.querySelectorAll('.question-list li[data-question-id]')];
+        const byAuthor = items.filter((item) => author === '' || item.dataset.authorId === author);
         let shown = 0;
-        page.querySelectorAll('.question-list li[data-question-id]').forEach((item) => {
-            const visible = name === 'all' || item.dataset.status === name;
+        items.forEach((item) => {
+            const visible = byAuthor.includes(item) && (name === 'all' || item.dataset.status === name);
             item.hidden = !visible;
             shown += visible ? 1 : 0;
+        });
+        // The status counts describe the chosen writer's questions.
+        filterButtons.forEach((button) => {
+            const key = button.dataset.filter;
+            const count = button.querySelector('[data-filter-count]');
+            if (count) {
+                count.textContent = byAuthor.filter((item) => key === 'all' || item.dataset.status === key).length;
+            }
         });
         filterButtons.forEach((button) => {
             const active = button.dataset.filter === name;
@@ -138,14 +152,23 @@
         }
         const list = document.querySelector('[data-question-sortable]');
         if (list) {
-            if (name === 'all') {
+            if (name === 'all' && author === '') {
                 app.sortable.enable(list);
             } else {
                 app.sortable.disable(list);
             }
         }
         sessionStorage.setItem(`${storeKey}:filter`, name);
+        sessionStorage.setItem(`${storeKey}:author`, author);
     };
+    if (authorSelect) {
+        const stored = sessionStorage.getItem(`${storeKey}:author`);
+        // A writer whose last question was deleted is no longer listed.
+        if ([...authorSelect.options].some((option) => option.value === stored)) {
+            authorSelect.value = stored;
+        }
+        authorSelect.addEventListener('change', () => applyFilter(currentFilter));
+    }
     filterButtons.forEach((button) => {
         button.addEventListener('click', () => applyFilter(button.dataset.filter));
     });
