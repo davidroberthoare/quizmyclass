@@ -11,6 +11,7 @@ $phrases = [
     'Wrong options are too easy to rule out',
     'Check the answer',
     'Unclear wording',
+    'Spelling/Grammar',
     'Too similar to another question',
 ];
 ?>
