@@ -93,7 +93,8 @@ final class Grader
         return ['correct' => $correct, 'points' => $correct ? (float) $question['points'] : 0.0];
     }
 
-    private static function fold(string $text): string
+    /** Case- and space-insensitive form used to compare typed answers. */
+    public static function fold(string $text): string
     {
         return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $text)));
     }

@@ -30,7 +30,7 @@ final class AttemptRepository
             return ['status' => 'not_active', 'message' => 'This quiz is not open for attempts.'] + $none;
         }
         $settings = QuizRepository::revisionSettings($revision);
-        $max = (int) $settings['max_attempts'];
+        $max = $this->maxAttempts($revision, $userId);
 
         $open = $this->openAttempt((int) $revision['id'], $userId);
         $used = $this->attemptCount((int) $revision['id'], $userId);
@@ -49,6 +49,20 @@ final class AttemptRepository
             return ['status' => 'no_attempts', 'message' => 'You have used all your attempts.'] + $base;
         }
         return ['status' => 'ready', 'message' => ''] + $base;
+    }
+
+    /** The quiz's limit plus anything the teacher granted this student. 0 means unlimited. */
+    private function maxAttempts(array $revision, int $userId): int
+    {
+        $max = (int) QuizRepository::revisionSettings($revision)['max_attempts'];
+        if ($max === 0) {
+            return 0;
+        }
+        $statement = $this->database->prepare(
+            'SELECT extra FROM quiz_extra_attempts WHERE revision_id = :rev AND user_id = :user'
+        );
+        $statement->execute(['rev' => $revision['id'], 'user' => $userId]);
+        return $max + (int) $statement->fetchColumn();
     }
 
     /**
@@ -235,7 +249,7 @@ final class AttemptRepository
     /** True while the student can still start (or finish) another attempt at this version. */
     public function hasAttemptsLeft(array $revision, int $userId): bool
     {
-        $max = (int) QuizRepository::revisionSettings($revision)['max_attempts'];
+        $max = $this->maxAttempts($revision, $userId);
         return $max === 0
             || $this->openAttempt((int) $revision['id'], $userId) !== null
             || $this->attemptCount((int) $revision['id'], $userId) < $max;

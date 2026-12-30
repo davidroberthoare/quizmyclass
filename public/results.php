@@ -98,13 +98,13 @@ $studentId = filter_var($_GET['student'] ?? null, FILTER_VALIDATE_INT);
 if ($studentId !== false && $studentId !== null):
     $student = (new UserRepository($db))->findById($studentId);
     $studentAttempts = $student === null ? [] : $results->attemptsForStudent($revisionId, $studentId);
-    $studentAttempts = array_values(array_filter($studentAttempts, static fn (array $a): bool => $a['status'] !== 'in_progress'));
     if ($student === null || $studentAttempts === [] || (int) $student['id'] === (int) $user['id']):
-        Session::set('flash_error', 'No submitted attempts for that student.');
+        Session::set('flash_error', 'No attempts for that student.');
         Http::redirect($revisionUrl);
     endif;
-    $selected = $studentAttempts[count($studentAttempts) - 1];
-    foreach ($studentAttempts as $candidate) {
+    $submitted = array_values(array_filter($studentAttempts, static fn (array $a): bool => $a['status'] !== 'in_progress'));
+    $selected = $submitted === [] ? null : $submitted[count($submitted) - 1];
+    foreach ($submitted as $candidate) {
         if (isset($_GET['attempt']) && (int) $_GET['attempt'] === (int) $candidate['id']) {
             $selected = $candidate;
         }
@@ -115,37 +115,52 @@ if ($studentId !== false && $studentId !== null):
         <a class="link external no-print" href="<?= $e($revisionUrl) ?>">All students</a>
     </div>
     <p class="form-hint"><?= $e($student['email']) ?></p>
-    <div class="toolbar-actions no-print">
-        <?php foreach ($studentAttempts as $candidate): ?>
-            <a class="button button-small <?= (int) $candidate['id'] === (int) $selected['id'] ? 'button-fill' : 'button-tonal' ?> external"
-               href="<?= $e($revisionUrl . '&student=' . $studentId . '&attempt=' . (int) $candidate['id']) ?>">
-                Attempt <?= (int) $candidate['attempt_number'] ?>: <?= $e($pts((float) $candidate['score'])) ?>/<?= $e($pts((float) $candidate['max_score'])) ?>
-            </a>
-        <?php endforeach; ?>
-    </div>
-    <p class="form-hint">
-        Submitted <?= $e($when($selected['submitted_at'])) ?><?= $selected['status'] === 'expired' ? ' · time ran out' : '' ?>.
-        You always see full detail here, regardless of what students are allowed to see.
-    </p>
-    <?php
-    $presented = \QuizMyClass\Support\Grader::present($questions, QuizRepository::revisionSettings($revision), (int) $selected['seed']);
-    $byId = [];
-    foreach ($questions as $q) {
-        $byId[(int) $q['id']] = $q;
-    }
-    $reviewQuestions = array_map(static fn (array $q): array => $byId[(int) $q['id']], $presented);
-    $reviewAnswers = $attemptsRepo->gradedAnswers((int) $selected['id']);
-    $reviewAnswerLabel = 'Student\'s answer';
-    $reviewFlags = ['score' => true, 'correctness' => true, 'correct_answers' => true, 'explanations' => true];
-    require dirname(__DIR__) . '/app/Views/review.php';
-    ?>
+    <?php if ($selected === null): ?>
+        <p class="form-hint">Still working: nothing has been submitted yet.</p>
+    <?php else: ?>
+        <div class="toolbar-actions no-print">
+            <?php foreach ($submitted as $candidate): ?>
+                <a class="button button-small <?= (int) $candidate['id'] === (int) $selected['id'] ? 'button-fill' : 'button-tonal' ?> external"
+                   href="<?= $e($revisionUrl . '&student=' . $studentId . '&attempt=' . (int) $candidate['id']) ?>">
+                    Attempt <?= (int) $candidate['attempt_number'] ?>: <?= $e($pts((float) $candidate['score'])) ?>/<?= $e($pts((float) $candidate['max_score'])) ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
+        <p class="form-hint">
+            Submitted <?= $e($when($selected['submitted_at'])) ?><?= $selected['status'] === 'expired' ? ' · time ran out' : '' ?>.
+            You always see full detail here, regardless of what students are allowed to see.
+        </p>
+        <?php
+        $presented = \QuizMyClass\Support\Grader::present($questions, QuizRepository::revisionSettings($revision), (int) $selected['seed']);
+        $byId = [];
+        foreach ($questions as $q) {
+            $byId[(int) $q['id']] = $q;
+        }
+        $reviewQuestions = array_map(static fn (array $q): array => $byId[(int) $q['id']], $presented);
+        $reviewAnswers = $attemptsRepo->gradedAnswers((int) $selected['id']);
+        $reviewAnswerLabel = 'Student\'s answer';
+        $reviewOverride = ['csrf' => $csrf, 'slug' => $room['slug'], 'attempt_id' => $selected['id']];
+        $reviewFlags = ['score' => true, 'correctness' => true, 'correct_answers' => true, 'explanations' => true];
+        require dirname(__DIR__) . '/app/Views/review.php';
+        ?>
+    <?php endif; ?>
+    <?php if ((int) QuizRepository::revisionSettings($revision)['max_attempts'] > 0 && $revisionId === (int) $revisions[0]['id']): ?>
+        <form action="/results/allow.php" method="post" class="no-print"
+              data-confirm="Give <?= $e($student['display_name']) ?> one more attempt? Earlier attempts are kept.">
+            <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
+            <input type="hidden" name="revision_id" value="<?= $revisionId ?>">
+            <input type="hidden" name="user_id" value="<?= (int) $studentId ?>">
+            <div class="block"><button class="button button-tonal" type="submit">Allow another attempt</button></div>
+        </form>
+    <?php endif; ?>
     <form action="/results/reset.php" method="post" class="no-print"
           data-confirm="Permanently delete <?= $e($student['display_name']) ?>'s attempts for this version? This cannot be undone.">
         <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
         <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
         <input type="hidden" name="revision_id" value="<?= $revisionId ?>">
         <input type="hidden" name="user_id" value="<?= (int) $studentId ?>">
-        <div class="block"><button class="button color-red" type="submit">Reset this student's attempts</button></div>
+        <div class="block"><button class="button color-red" type="submit">Delete this student's attempts</button></div>
     </form>
     <?php
     View::end();
@@ -157,6 +172,23 @@ $summary = $results->summary($revisionId, (int) $user['id']);
 $isLatest = $revisionId === (int) $revisions[0]['id'];
 $students = $results->classList((int) $room['id'], $revisionId, (int) $user['id'], $isLatest);
 $live = $isLatest && $room['state'] === 'active';
+$sorts = ['name' => 'Name', 'score' => 'Score', 'attempts' => 'Attempts', 'last' => 'Last submitted'];
+$sort = is_string($_GET['sort'] ?? null) && isset($sorts[$_GET['sort']]) ? $_GET['sort'] : 'name';
+$dir = ($_GET['dir'] ?? '') === 'desc' ? 'desc' : 'asc';
+$sortValue = static fn (array $row): mixed => match ($sort) {
+    'score' => $row['best_score'] === null ? null : (float) $row['best_score'] / max(1e-9, (float) $row['max_score']),
+    'attempts' => (int) $row['attempts'],
+    'last' => $row['last_at'],
+    default => mb_strtolower((string) $row['display_name']),
+};
+// Students with nothing to compare stay at the bottom in either direction.
+usort($students, static function (array $a, array $b) use ($sortValue, $dir): int {
+    [$x, $y] = [$sortValue($a), $sortValue($b)];
+    if ($x === null || $y === null) {
+        return ($x === null) <=> ($y === null);
+    }
+    return $dir === 'desc' ? $y <=> $x : $x <=> $y;
+});
 $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
 ?>
 <?php if ($live): ?>
@@ -182,6 +214,18 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
         <a class="link external" href="/results/export.php?room=<?= $slugUrl ?>&amp;rev=<?= $revisionId ?>&amp;type=attempts">All attempts CSV</a>
     </span>
 </div>
+<?php if (count($students) > 1): ?>
+    <div class="toolbar-actions no-print" role="group" aria-label="Sort students">
+        <?php foreach ($sorts as $key => $text): ?>
+            <?php
+            $active = $sort === $key;
+            $next = $active ? ($dir === 'asc' ? 'desc' : 'asc') : (in_array($key, ['score', 'last'], true) ? 'desc' : 'asc');
+            ?>
+            <a class="button button-small <?= $active ? 'button-fill' : 'button-tonal' ?> external" <?= $active ? 'aria-current="true"' : '' ?>
+               href="<?= $e($revisionUrl . '&sort=' . $key . '&dir=' . $next) ?>"><?= $e($text) ?><?= $active ? ($dir === 'asc' ? ' ↑' : ' ↓') : '' ?></a>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 <?php if ($students === []): ?>
     <div class="empty-state"><h2>Nobody here yet</h2><p>Students appear when they open the quiz link.</p></div>
 <?php else: ?>
@@ -261,6 +305,29 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
                     <?php endforeach; ?>
                 </ul>
             <?php endif; ?>
+            <?php if ($item['typed'] !== []): ?>
+                <p class="form-hint">What students typed (accepting applies to answers submitted so far):</p>
+                <ul class="typed-answers">
+                    <?php foreach ($item['typed'] as $typed): ?>
+                        <li>
+                            <span><?= $e($typed['answer']) ?> <strong>· <?= $typed['count'] ?></strong></span>
+                            <?php if ($typed['correct'] === $typed['count']): ?>
+                                <?= View::chip('✓ Correct', 'green') ?>
+                            <?php else: ?>
+                                <form action="/results/accept.php" method="post" class="no-print"
+                                      data-confirm="Mark every matching answer correct in this version?">
+                                    <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
+                                    <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
+                                    <input type="hidden" name="revision_id" value="<?= $revisionId ?>">
+                                    <input type="hidden" name="question_id" value="<?= (int) $q['id'] ?>">
+                                    <input type="hidden" name="answer" value="<?= $e($typed['answer']) ?>">
+                                    <button class="button button-small button-tonal" type="submit">Accept this answer</button>
+                                </form>
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
         </div>
     </div>
 <?php endforeach; ?>
@@ -273,7 +340,7 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
         <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
         <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
         <input type="hidden" name="revision_id" value="<?= $revisionId ?>">
-        <div class="block"><button class="button color-red" type="submit">Reset all results for this version</button></div>
+        <div class="block"><button class="button color-red" type="submit">Delete all attempts for this version</button></div>
     </form>
 <?php endif; ?>
 <?php View::end('', $live ? ['/assets/js/results.js'] : []);

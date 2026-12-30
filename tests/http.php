@@ -288,6 +288,30 @@ $check('student cannot reset results', (function () use ($studentJar, $tStudent,
     return (int) $value('SELECT COUNT(*) FROM quiz_attempts') === 1;
 })());
 
+// ---- Marking is for the owner only ----
+$check('students cannot change marks, accept answers or grant attempts', (function () use ($studentJar, $tStudent, $value, $attemptId, $qid): bool {
+    $revision = (int) $value('SELECT revision_id FROM quiz_attempts WHERE id = ?', [$attemptId]);
+    $student = (int) $value('SELECT user_id FROM quiz_attempts WHERE id = ?', [$attemptId]);
+    $common = ['csrf_token' => $tStudent, 'room_slug' => 'http-quiz', 'revision_id' => $revision, 'question_id' => $qid];
+    request('POST', '/results/override.php', $studentJar, $common + ['attempt_id' => $attemptId, 'points' => '0']);
+    request('POST', '/results/accept.php', $studentJar, $common + ['answer' => 'paris']);
+    request('POST', '/results/allow.php', $studentJar, $common + ['user_id' => $student]);
+    request('POST', '/rooms/lifecycle.php', $studentJar, $common + ['action' => 'open']);
+    return $value('SELECT score FROM quiz_attempts WHERE id = ?', [$attemptId]) == 1
+        && (int) $value('SELECT COUNT(*) FROM quiz_extra_attempts') === 0;
+})());
+$check('the owner can change a mark within range and undo it', (function () use ($teacherJar, $tTeacher, $value, $attemptId, $qid): bool {
+    $mark = static fn (array $extra) => request('POST', '/results/override.php', $teacherJar,
+        ['csrf_token' => $tTeacher, 'room_slug' => 'http-quiz', 'attempt_id' => $attemptId, 'question_id' => $qid] + $extra);
+    $score = static fn () => (float) $value('SELECT score FROM quiz_attempts WHERE id = ?', [$attemptId]);
+    $mark(['points' => '50']);
+    $tooHigh = $score();
+    $mark(['points' => '0.5']);
+    $changed = $score();
+    $mark(['undo' => '1', 'points' => '0.5']);
+    return $tooHigh === 1.0 && $changed === 0.5 && $score() === 1.0;
+})());
+
 // ---- Error hygiene ----
 $check('database errors never reach the browser', (function () use ($teacherJar, $db): bool {
     $db->exec('ALTER TABLE quiz_attempts RENAME TO quiz_attempts_hidden');

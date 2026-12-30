@@ -104,6 +104,24 @@ final class QuizRepository
         $this->transition($roomId, $actorId, 'closed', 'quiz.closed');
     }
 
+    /** Make a closed quiz live again on the same version, so results stay together. */
+    public function openAgain(int $roomId, int $actorId): void
+    {
+        $room = $this->ownedRoom($roomId, $actorId);
+        $revision = $this->latestRevision($roomId);
+        if ($room['state'] !== 'closed' || $revision === null) {
+            throw new RuntimeException('Only a closed quiz can be made live again.');
+        }
+        $closeAt = self::revisionSettings($revision)['close_at'] ?? null;
+        if (!empty($closeAt) && $closeAt <= self::now()) {
+            throw new RuntimeException('Its close time has passed. Edit the questions to set a new one.');
+        }
+        Database::transactional($this->database, function () use ($roomId, $actorId): void {
+            $this->setState($roomId, 'active');
+            $this->audit($actorId, $roomId, 'quiz.opened_again', []);
+        });
+    }
+
     /** Return to editing so questions and settings can change; earlier attempts stay with their revision. */
     public function reopenForEditing(int $roomId, int $actorId): void
     {

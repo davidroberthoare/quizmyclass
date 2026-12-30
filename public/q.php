@@ -147,6 +147,21 @@ View::begin($runtime, [
 
         <?php if ($editing): ?>
             <?php require dirname(__DIR__) . '/app/Views/question_list.php'; ?>
+            <?php $pastAttempts = $isOwner ? [] : $attemptRepo->forUser((int) $room['id'], (int) $user['id']); ?>
+            <?php if ($pastAttempts !== []): ?>
+                <div class="section-heading"><h2>Your past attempts</h2></div>
+                <div class="list list-strong list-outline-ios list-dividers-ios inset">
+                    <ul>
+                        <?php foreach ($pastAttempts as $past): ?>
+                            <li>
+                                <a class="item-link item-content external" href="/quiz/attempt.php?id=<?= (int) $past['id'] ?>">
+                                    <div class="item-inner"><div class="item-title">Version <?= (int) $past['revision_number'] ?>, attempt <?= (int) $past['attempt_number'] ?></div></div>
+                                </a>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+            <?php endif; ?>
         <?php else: ?>
             <?php require dirname(__DIR__) . '/app/Views/quiz_mode.php'; ?>
         <?php endif; ?>

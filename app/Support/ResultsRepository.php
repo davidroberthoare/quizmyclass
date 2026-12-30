@@ -135,7 +135,7 @@ final class ResultsRepository
     public function itemAnalysis(int $revisionId, int $ownerId, array $questions): array
     {
         $statement = $this->database->prepare(
-            'SELECT x.question_id, x.answer_json, x.is_correct FROM quiz_answers x ' .
+            'SELECT x.question_id, x.answer_json, x.is_correct, x.override_points FROM quiz_answers x ' .
             'JOIN quiz_attempts a ON a.id = x.attempt_id ' .
             "WHERE a.revision_id = :rev AND a.status != 'in_progress' AND a.user_id != :owner"
         );
@@ -153,7 +153,9 @@ final class ResultsRepository
         $analysis = [];
         foreach ($questions as $position => $question) {
             $rows = $byQuestion[(int) $question['id']] ?? [];
-            $correct = count(array_filter($rows, static fn (array $r): bool => (int) $r['is_correct'] === 1));
+            $isCorrect = static fn (array $r): bool => self::counts($r, $question);
+            $correct = count(array_filter($rows, $isCorrect));
+            $typed = in_array($question['type'], ['short_text', 'numeric'], true) ? self::typed($rows, $question) : [];
             $picks = array_fill(0, count($question['choices'] ?? []), 0);
             foreach ($rows as $row) {
                 $value = json_decode((string) $row['answer_json'], true);
@@ -167,13 +169,195 @@ final class ResultsRepository
                 'number' => $position + 1,
                 'question' => $question,
                 'attempts' => $attemptCount,
-                'answered' => count($rows),
+                'answered' => count(array_filter($rows, static fn (array $r): bool => $r['answer_json'] !== 'null')),
+                'typed' => $typed,
                 'correct' => $correct,
                 'percent_correct' => $attemptCount > 0 ? 100 * $correct / $attemptCount : null,
                 'picks' => $picks,
             ];
         }
         return $analysis;
+    }
+
+    /** Did this answer earn full marks, after any teacher override? */
+    private static function counts(array $row, array $question): bool
+    {
+        return $row['override_points'] !== null
+            ? (float) $row['override_points'] >= (float) $question['points'] - 1e-9
+            : (int) $row['is_correct'] === 1;
+    }
+
+    /**
+     * What students typed, grouped ignoring case and spacing, most common first.
+     *
+     * @return list<array{answer: string, count: int, correct: int}>
+     */
+    private static function typed(array $rows, array $question): array
+    {
+        $groups = [];
+        foreach ($rows as $row) {
+            $value = json_decode((string) $row['answer_json'], true);
+            if ($value === null) {
+                continue;
+            }
+            $text = Grader::describeResponse($question, $value);
+            $key = Grader::fold($text);
+            $groups[$key] ??= ['answer' => $text, 'count' => 0, 'correct' => 0];
+            $groups[$key]['count']++;
+            $groups[$key]['correct'] += self::counts($row, $question) ? 1 : 0;
+        }
+        usort($groups, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
+        return $groups;
+    }
+
+    /**
+     * Set (or with null points, undo) the teacher's mark for one answer of a submitted attempt.
+     *
+     * @return array<string, mixed> the attempt
+     */
+    public function override(int $roomId, int $actorId, int $attemptId, int $questionId, ?float $points, string $note): array
+    {
+        $this->assertOwner($roomId, $actorId);
+        $statement = $this->database->prepare('SELECT * FROM quiz_attempts WHERE id = :id AND room_id = :room');
+        $statement->execute(['id' => $attemptId, 'room' => $roomId]);
+        $attempt = $statement->fetch();
+        if (!is_array($attempt) || $attempt['status'] === 'in_progress') {
+            throw new RuntimeException('Only a submitted attempt can be marked.');
+        }
+        $question = $this->revisionQuestion((int) $attempt['revision_id'], $roomId, $questionId);
+        if ($points !== null && ($points < 0 || $points > (float) $question['points'])) {
+            throw new RuntimeException('Points must be between 0 and ' . (float) $question['points'] . '.');
+        }
+        $note = trim($note);
+        if (mb_strlen($note) > 500) {
+            throw new RuntimeException('Keep the note under 500 characters.');
+        }
+        Database::transactional($this->database, function () use ($attemptId, $questionId, $points, $note, $actorId, $roomId): void {
+            $this->writeOverride($attemptId, $questionId, $points, $note);
+            $this->rescore($attemptId);
+            $this->audit($actorId, $roomId, 'results.override', [
+                'attempt_id' => $attemptId, 'question_id' => $questionId, 'points' => $points,
+            ]);
+        });
+        return $attempt;
+    }
+
+    /** Give full marks to every submitted answer in a version that matches what one student typed. */
+    public function acceptAnswer(int $roomId, int $actorId, int $revisionId, int $questionId, string $answer): int
+    {
+        $this->assertOwner($roomId, $actorId);
+        $question = $this->revisionQuestion($revisionId, $roomId, $questionId);
+        if (!in_array($question['type'], ['short_text', 'numeric'], true)) {
+            throw new RuntimeException('Only typed answers can be accepted this way.');
+        }
+        $statement = $this->database->prepare(
+            'SELECT x.attempt_id, x.answer_json, x.is_correct, x.override_points FROM quiz_answers x ' .
+            'JOIN quiz_attempts a ON a.id = x.attempt_id ' .
+            "WHERE a.revision_id = :rev AND x.question_id = :q AND a.status != 'in_progress'"
+        );
+        $statement->execute(['rev' => $revisionId, 'q' => $questionId]);
+        $wanted = Grader::fold($answer);
+        $matches = array_filter($statement->fetchAll(), static function (array $row) use ($question, $wanted): bool {
+            $value = json_decode((string) $row['answer_json'], true);
+            return $value !== null && Grader::fold(Grader::describeResponse($question, $value)) === $wanted
+                && !self::counts($row, $question);
+        });
+        Database::transactional($this->database, function () use ($matches, $question, $questionId, $actorId, $roomId, $revisionId): void {
+            foreach ($matches as $row) {
+                $this->writeOverride((int) $row['attempt_id'], $questionId, (float) $question['points'], 'Answer accepted by your teacher.');
+                $this->rescore((int) $row['attempt_id']);
+            }
+            $this->audit($actorId, $roomId, 'results.accept_answer', [
+                'revision_id' => $revisionId, 'question_id' => $questionId, 'answers' => count($matches),
+            ]);
+        });
+        return count($matches);
+    }
+
+    /** Let one student take the quiz once more, keeping their history. */
+    public function allowAttempt(int $roomId, int $actorId, int $revisionId, int $userId): void
+    {
+        $this->assertOwner($roomId, $actorId);
+        $check = $this->database->prepare(
+            'SELECT COUNT(*) FROM quiz_attempts WHERE revision_id = :rev AND room_id = :room AND user_id = :user'
+        );
+        $check->execute(['rev' => $revisionId, 'room' => $roomId, 'user' => $userId]);
+        if ((int) $check->fetchColumn() === 0) {
+            throw new RuntimeException('That student has not attempted this version.');
+        }
+        Database::transactional($this->database, function () use ($roomId, $actorId, $revisionId, $userId): void {
+            $this->database->prepare(
+                'INSERT INTO quiz_extra_attempts (revision_id, user_id, extra) VALUES (:rev, :user, 1) ' .
+                'ON CONFLICT(revision_id, user_id) DO UPDATE SET extra = extra + 1'
+            )->execute(['rev' => $revisionId, 'user' => $userId]);
+            $this->audit($actorId, $roomId, 'results.extra_attempt', ['revision_id' => $revisionId, 'user_id' => $userId]);
+        });
+    }
+
+    private function writeOverride(int $attemptId, int $questionId, ?float $points, string $note): void
+    {
+        if ($points === null) {
+            $this->database->prepare(
+                "UPDATE quiz_answers SET override_points = NULL, override_note = '', overridden_at = NULL " .
+                'WHERE attempt_id = :a AND question_id = :q'
+            )->execute(['a' => $attemptId, 'q' => $questionId]);
+            // A row that only existed to hold the mark for a blank answer goes away again.
+            $this->database->prepare(
+                "DELETE FROM quiz_answers WHERE attempt_id = :a AND question_id = :q AND answer_json = 'null'"
+            )->execute(['a' => $attemptId, 'q' => $questionId]);
+            return;
+        }
+        $this->database->prepare(
+            'INSERT INTO quiz_answers (attempt_id, question_id, answer_json, is_correct, points_awarded, updated_at, ' .
+            "override_points, override_note, overridden_at) VALUES (:a, :q, 'null', 0, 0, :now, :points, :note, :now) " .
+            'ON CONFLICT(attempt_id, question_id) DO UPDATE SET override_points = :points, override_note = :note, overridden_at = :now'
+        )->execute(['a' => $attemptId, 'q' => $questionId, 'points' => $points, 'note' => $note, 'now' => QuizRepository::now()]);
+    }
+
+    private function rescore(int $attemptId): void
+    {
+        $this->database->prepare(
+            'UPDATE quiz_attempts SET score = (SELECT COALESCE(SUM(COALESCE(override_points, points_awarded, 0)), 0) ' .
+            'FROM quiz_answers WHERE attempt_id = :id) WHERE id = :id'
+        )->execute(['id' => $attemptId]);
+    }
+
+    /** @return array<string, mixed> a question from a version of this quiz */
+    private function revisionQuestion(int $revisionId, int $roomId, int $questionId): array
+    {
+        $statement = $this->database->prepare('SELECT * FROM quiz_revisions WHERE id = :id AND room_id = :room');
+        $statement->execute(['id' => $revisionId, 'room' => $roomId]);
+        $revision = $statement->fetch();
+        foreach (is_array($revision) ? QuizRepository::revisionQuestions($revision) : [] as $question) {
+            if ((int) $question['id'] === $questionId) {
+                return $question;
+            }
+        }
+        throw new RuntimeException('That question is not part of this quiz.');
+    }
+
+    private function assertOwner(int $roomId, int $actorId): void
+    {
+        $statement = $this->database->prepare('SELECT owner_id FROM rooms WHERE id = :id');
+        $statement->execute(['id' => $roomId]);
+        if ((int) $statement->fetchColumn() !== $actorId) {
+            throw new RuntimeException('Only the quiz owner may change results.');
+        }
+    }
+
+    /** @param array<string, mixed> $details */
+    private function audit(int $actorId, int $roomId, string $action, array $details): void
+    {
+        $this->database->prepare(
+            'INSERT INTO audit_events (actor_user_id, room_id, action, created_at, details_json) ' .
+            'VALUES (:actor, :room, :action, :now, :details)'
+        )->execute([
+            'actor' => $actorId,
+            'room' => $roomId,
+            'action' => $action,
+            'now' => QuizRepository::now(),
+            'details' => json_encode($details, JSON_THROW_ON_ERROR),
+        ]);
     }
 
     /** Remove a student's attempts for a revision (null user = everyone). Audited. */
@@ -192,6 +376,10 @@ final class ResultsRepository
             $statement = $this->database->prepare($sql);
             $statement->execute($params);
             $deleted = $statement->rowCount();
+            $this->database->prepare(
+                'DELETE FROM quiz_extra_attempts WHERE revision_id = :rev' . ($userId === null ? '' : ' AND user_id = :user')
+                . ' AND revision_id IN (SELECT id FROM quiz_revisions WHERE room_id = :room)'
+            )->execute($params);
             $this->database->prepare(
                 'INSERT INTO audit_events (actor_user_id, room_id, action, created_at, details_json) ' .
                 'VALUES (:actor, :room, :action, :now, :details)'

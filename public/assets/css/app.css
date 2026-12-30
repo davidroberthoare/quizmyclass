@@ -712,3 +712,91 @@ div.item-inner .feedback-note {
     padding: 4px 12px;
     text-transform: none;
 }
+
+/* ---- Marking ---- */
+.override-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+.override-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.override-form input {
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 1px solid var(--f7-list-border-color, rgba(127, 127, 127, 0.5));
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+}
+
+.override-form input[type="number"] {
+    width: 5.5em;
+}
+
+.override-note {
+    flex: 1;
+    min-width: 160px;
+}
+
+.override-form .button {
+    width: auto;
+}
+
+.typed-answers {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.typed-answers li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+}
+
+.typed-answers form {
+    margin: 0;
+}
+
+/* On a phone each student is a stacked block, so no column is hidden off screen. */
+@media (max-width: 599px) {
+    .student-table thead {
+        display: none;
+    }
+
+    .student-table tr,
+    .student-table td {
+        display: block;
+    }
+
+    .student-table tr {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--f7-list-border-color, rgba(127, 127, 127, 0.25));
+    }
+
+    .student-table td {
+        padding: 2px 12px;
+        border: 0;
+        text-align: left !important;
+    }
+
+    .student-table td[data-label]::before {
+        content: attr(data-label) ": ";
+        opacity: 0.7;
+    }
+}

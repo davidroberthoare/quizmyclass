@@ -28,6 +28,10 @@ try {
             $quiz->close((int) $room['id'], (int) $user['id']);
             Session::set('flash_success', 'Quiz closed.');
             break;
+        case 'open':
+            $quiz->openAgain((int) $room['id'], (int) $user['id']);
+            Session::set('flash_success', 'Quiz is live again.');
+            break;
         case 'reopen':
             $quiz->reopenForEditing((int) $room['id'], (int) $user['id']);
             Session::set('flash_success', 'Back in editing mode.');

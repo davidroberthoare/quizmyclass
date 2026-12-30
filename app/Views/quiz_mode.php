@@ -57,6 +57,15 @@ $pts = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '')
                 <button class="button button-small button-tonal color-orange" type="submit"><span>Close quiz</span></button>
             </form>
         <?php endif; ?>
+        <?php if ($room['state'] === 'closed'): ?>
+            <form action="/rooms/lifecycle.php" method="post"
+                  data-confirm="Make this quiz live again? Students with attempts left can start.">
+                <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
+                <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
+                <input type="hidden" name="action" value="open">
+                <button class="button button-small button-tonal color-green" type="submit"><span>Make live again</span></button>
+            </form>
+        <?php endif; ?>
         <form action="/rooms/lifecycle.php" method="post"
               data-confirm="Go back to editing? The live quiz stops. Existing results are kept, and activating again creates a new version.">
             <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
