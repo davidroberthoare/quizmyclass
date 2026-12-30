@@ -45,8 +45,10 @@ not use a JavaScript build chain or package manager at runtime.
 
 - In edit mode, students can create and edit only their own questions.
 - The room owner can edit, reject, hide, reorder, or publish any question.
-- Students may read other draft questions, but correct-answer configuration is
-  visible only to the question author and room owner.
+- While editing, students read each other's questions, answers, explanations,
+  review status and teacher notes. The room owner can turn answer sharing off
+  (`share_answers`), leaving answers visible only to the author and owner.
+- Nothing from the editing list is visible to students once a room is active.
 - A room can activate only when its validation rules and minimum approval
   requirements are satisfied.
 

@@ -8,6 +8,7 @@
     }
 
     const roomSlug = page.dataset.roomSlug;
+    let currentFilter = 'all';
     const csrfToken = page.dataset.roomCsrf;
 
     // ---- Copy the room link ----
@@ -81,10 +82,12 @@
             }));
 
             const moveButtons = [];
-            if (button.dataset.first !== '1') {
+            // Reordering only makes sense when the whole list is showing.
+            const item = button.closest('li');
+            if (currentFilter === 'all' && item.previousElementSibling) {
                 moveButtons.push({ text: 'Move up', onClick: move('up') });
             }
-            if (button.dataset.last !== '1') {
+            if (currentFilter === 'all' && item.nextElementSibling) {
                 moveButtons.push({ text: 'Move down', onClick: move('down') });
             }
 
@@ -103,14 +106,60 @@
         });
     });
 
-    // ---- Drag to reorder (owner, editing mode) ----
-    const sortable = document.querySelector('[data-question-sortable]');
-    if (!sortable || sortable.dataset.sortableOwner !== '1' || !roomSlug || !csrfToken) {
-        return;
+    // ---- Filters (owner) and keeping your place after an action ----
+    const filterButtons = page.querySelectorAll('[data-filter]');
+    const storeKey = `qmc:${roomSlug}`;
+    const applyFilter = (name) => {
+        currentFilter = name;
+        let shown = 0;
+        page.querySelectorAll('.question-list li[data-question-id]').forEach((item) => {
+            const visible = name === 'all' || item.dataset.status === name;
+            item.hidden = !visible;
+            shown += visible ? 1 : 0;
+        });
+        filterButtons.forEach((button) => {
+            const active = button.dataset.filter === name;
+            button.classList.toggle('button-fill', active);
+            button.classList.toggle('button-tonal', !active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        const empty = page.querySelector('[data-filter-empty]');
+        if (empty) {
+            empty.hidden = filterButtons.length === 0 || shown > 0;
+        }
+        const list = document.querySelector('[data-question-sortable]');
+        if (list) {
+            if (name === 'all') {
+                app.sortable.enable(list);
+            } else {
+                app.sortable.disable(list);
+            }
+        }
+        sessionStorage.setItem(`${storeKey}:filter`, name);
+    };
+    filterButtons.forEach((button) => {
+        button.addEventListener('click', () => applyFilter(button.dataset.filter));
+    });
+    applyFilter(filterButtons.length > 0 ? sessionStorage.getItem(`${storeKey}:filter`) || 'all' : 'all');
+
+    const scroller = page.closest('.page-content');
+    const remember = () => sessionStorage.setItem(`${storeKey}:scroll`, String(scroller.scrollTop));
+    // form.submit() fires no submit event, so remember on the way out of the page instead.
+    window.addEventListener('pagehide', remember);
+    const saved = Number(sessionStorage.getItem(`${storeKey}:scroll`));
+    if (saved > 0) {
+        scroller.scrollTop = saved;
     }
 
-    app.sortable.enable(sortable);
+    document.querySelectorAll('[data-needs-changes]').forEach((button) => {
+        button.addEventListener('click', () => askForChanges(button.dataset.needsChanges));
+    });
 
+    // ---- Drag to reorder (owner, editing mode) ----
+    const sortable = document.querySelector('[data-question-sortable]');
+    if (!sortable || !roomSlug || !csrfToken) {
+        return;
+    }
     const fail = () => app.dialog.alert('The question could not be reordered. Reload the page and try again.', 'Reorder');
 
     app.on('sortableSort', (itemEl, data, listEl) => {

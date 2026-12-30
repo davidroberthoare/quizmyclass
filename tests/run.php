@@ -657,6 +657,10 @@ $tests['collaboration protects ownership answers and moderation'] = static funct
         'points' => '2',
     ]);
 
+    // Sharing is on by default: classmates see answers. Turned off, only the author and teacher do.
+    $sharedView = $questions->listForRoom((int) $room['id'], (int) $student['id'], false);
+    assert(!in_array(false, array_column($sharedView, 'can_see_answer'), true));
+    $database->prepare("UPDATE rooms SET settings_json = '{\"share_answers\":false}' WHERE id = :id")->execute(['id' => $room['id']]);
     $studentView = $questions->listForRoom((int) $room['id'], (int) $student['id'], false);
     $studentOwn = array_values(array_filter(
         $studentView,
@@ -690,7 +694,39 @@ $tests['collaboration protects ownership answers and moderation'] = static funct
         assert(!str_contains($exception->getMessage(), 'Expected student moderation'));
     }
 
+    // Feedback: owner only, required for "needs changes", survives the rewrite, cleared on approval.
+    foreach ([[$student['id'], 'Mine now'], [$owner['id'], '   ']] as [$actor, $note]) {
+        try {
+            $questions->moderate((int) $studentQuestion['id'], (int) $actor, 'rejected', $note);
+            throw new RuntimeException('Expected feedback to be refused.');
+        } catch (RuntimeException $exception) {
+            assert(!str_contains($exception->getMessage(), 'Expected feedback'));
+        }
+    }
+    $questions->moderate((int) $studentQuestion['id'], (int) $owner['id'], 'rejected', 'Explain why.');
+    $rewrite = $questions->update((int) $studentQuestion['id'], (int) $student['id'], [
+        'type' => 'true_false', 'prompt_html' => '<p>Rewritten</p>', 'correct' => 'true', 'points' => '1',
+    ]);
+    assert(QuestionRepository::reviewLabel($rewrite)[0] === 'Resubmitted' && $rewrite['feedback_text'] === 'Explain why.');
+
+    // Deleting: a classmate cannot, the author can until it is approved.
+    $doomed = $questions->create((int) $room['id'], (int) $owner['id'], ['type' => 'true_false', 'prompt_html' => '<p>Bye</p>', 'correct' => 'true']);
+    try {
+        $questions->delete((int) $doomed['id'], (int) $room['id'], (int) $student['id']);
+        throw new RuntimeException('Expected delete to be refused.');
+    } catch (RuntimeException $exception) {
+        assert(!str_contains($exception->getMessage(), 'Expected delete'));
+    }
+    $questions->delete((int) $doomed['id'], (int) $room['id'], (int) $owner['id']);
+
     $questions->moderate((int) $studentQuestion['id'], (int) $owner['id'], 'approved');
+    assert($questions->findForEditor((int) $studentQuestion['id'], (int) $owner['id'])['feedback_text'] === '');
+    try {
+        $questions->delete((int) $studentQuestion['id'], (int) $room['id'], (int) $student['id']);
+        throw new RuntimeException('Expected approved delete to be refused.');
+    } catch (RuntimeException $exception) {
+        assert(!str_contains($exception->getMessage(), 'Expected approved delete'));
+    }
     $approvedAudit = $database->prepare(
         "SELECT COUNT(*) FROM audit_events WHERE action = 'question.approved' AND room_id = :room_id"
     );

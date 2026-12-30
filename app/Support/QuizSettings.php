@@ -18,6 +18,7 @@ final class QuizSettings
     {
         return [
             'min_approved' => 1,
+            'share_answers' => true,
             'open_at' => null,
             'close_at' => null,
             'duration_minutes' => null,
@@ -84,7 +85,7 @@ final class QuizSettings
         $settings['max_attempts'] = $attempts;
 
         foreach (['shuffle_questions', 'shuffle_choices', 'show_score', 'show_correctness',
-            'show_correct_answers', 'show_explanations'] as $flag) {
+            'show_correct_answers', 'show_explanations', 'share_answers'] as $flag) {
             $settings[$flag] = !empty($input[$flag]);
         }
 

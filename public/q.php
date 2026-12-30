@@ -51,37 +51,6 @@ try {
 
 $e = View::e(...);
 $google = new GoogleClient($runtime['config']);
-$answerLabel = static function (array $question): string {
-    if (!$question['can_see_answer'] || $question['answer_json'] === '') {
-        return '';
-    }
-    $answer = json_decode((string) $question['answer_json'], true);
-    $choices = json_decode((string) $question['choices_json'], true);
-    if (!is_array($answer)) {
-        return '';
-    }
-    if (isset($answer['correct_index']) && is_array($choices)) {
-        return (string) ($choices[(int) $answer['correct_index']] ?? '');
-    }
-    if (isset($answer['correct_indexes']) && is_array($choices)) {
-        return implode(', ', array_map(
-            static fn (int $index): string => (string) ($choices[$index] ?? ''),
-            array_map('intval', $answer['correct_indexes']),
-        ));
-    }
-    if (($question['type'] ?? '') === 'true_false') {
-        return ($answer['correct'] ?? false) ? 'True' : 'False';
-    }
-    if (isset($answer['accepted_answers']) && is_array($answer['accepted_answers'])) {
-        return implode('; ', array_map('strval', $answer['accepted_answers']));
-    }
-    if (isset($answer['correct'])) {
-        $tolerance = (float) ($answer['tolerance'] ?? 0);
-        return (string) $answer['correct'] . ($tolerance > 0 ? ' ± ' . $tolerance : '');
-    }
-    return '';
-};
-$counts = ['draft' => 0, 'approved' => 0, 'rejected' => 0, 'hidden' => 0];
 $stateColor = ['editing' => 'orange', 'active' => 'green', 'closed' => 'gray'];
 $isOwner = $role === 'owner';
 $editing = $room !== null && $room['state'] === 'editing';
@@ -155,12 +124,8 @@ View::begin($runtime, [
 
         <?php if ($editing && $isOwner): ?>
             <div class="block block-strong inset activation-card">
-                <h2>Publish this quiz</h2>
                 <?php if ($problems === []): ?>
-                    <p>
-                        <?= $counts['approved'] ?> approved question<?= $counts['approved'] === 1 ? '' : 's' ?> will be frozen
-                        into the quiz students take. Students can add or change nothing after this.
-                    </p>
+                    <p><?= $counts['approved'] ?> approved question<?= $counts['approved'] === 1 ? '' : 's' ?> ready to publish.</p>
                 <?php else: ?>
                     <ul class="problem-list">
                         <?php foreach ($problems as $problem): ?><li><?= $e($problem) ?></li><?php endforeach; ?>
@@ -178,127 +143,7 @@ View::begin($runtime, [
         <?php endif; ?>
 
         <?php if ($editing): ?>
-
-        <div class="stats" role="group" aria-label="Question summary">
-            <div class="stat"><strong><?= count($roomQuestions) ?></strong><span>of <?= (int) $room['max_questions'] ?> questions</span></div>
-            <div class="stat"><strong><?= $counts['approved'] ?></strong><span>Approved</span></div>
-            <div class="stat"><strong><?= $counts['draft'] ?></strong><span>Waiting</span></div>
-            <?php if ($isOwner): ?>
-                <div class="stat"><strong><?= $counts['rejected'] + $counts['hidden'] ?></strong><span>Needs changes / hidden</span></div>
-            <?php endif; ?>
-        </div>
-
-        <?php if ($isOwner && $editing && $roomQuestions !== []): ?>
-            <div class="toolbar-actions">
-                <form action="/questions/moderate.php" method="post">
-                    <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
-                    <input type="hidden" name="action" value="approve_all">
-                    <button class="button button-small button-tonal color-green" type="submit">
-                        <?= View::icon('check', 18) ?><span>Approve all drafts</span>
-                    </button>
-                </form>
-                <form action="/questions/moderate.php" method="post">
-                    <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
-                    <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
-                    <input type="hidden" name="action" value="unapprove_all">
-                    <button class="button button-small button-tonal color-orange" type="submit">
-                        <?= View::icon('undo', 18) ?><span>Return approved to draft</span>
-                    </button>
-                </form>
-            </div>
-        <?php endif; ?>
-
-        <div class="section-heading"><h2>Questions</h2></div>
-
-        <?php if ($roomQuestions === []): ?>
-            <div class="empty-state">
-                <?= View::icon('quiz', 40) ?>
-                <h2>No questions yet</h2>
-                <p>Be the first to add one — everyone in your class can read it.</p>
-                <?php if ($editing): ?>
-                    <a class="button button-fill external" href="/questions/editor.php?room=<?= $e(rawurlencode((string) $room['slug'])) ?>">Add a question</a>
-                <?php endif; ?>
-            </div>
-        <?php else: ?>
-            <div
-                class="list media-list list-strong list-outline-ios list-dividers-ios inset <?= $isOwner && $editing ? 'sortable sortable-opposite' : '' ?>"
-                data-question-sortable
-                data-sortable-owner="<?= $isOwner && $editing ? '1' : '0' ?>"
-            >
-                <ul>
-                    <?php $lastIndex = count($roomQuestions) - 1; ?>
-                    <?php foreach ($roomQuestions as $index => $question): ?>
-                        <?php
-                        $plainPrompt = mb_strimwidth(
-                            html_entity_decode(trim(strip_tags((string) $question['prompt_html'])), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
-                            0, 160, '…', 'UTF-8',
-                        );
-                        $correct = $answerLabel($question);
-                        $editUrl = '/questions/editor.php?room=' . rawurlencode((string) $room['slug']) . '&id=' . (int) $question['id'];
-                        $label = $plainPrompt !== '' ? $plainPrompt : 'Question ' . ($index + 1);
-                        ?>
-                        <li data-question-id="<?= (int) $question['id'] ?>" <?= $isOwner && $editing ? '' : 'class="no-sorting"' ?>>
-                            <div class="item-content">
-                                <div class="item-inner">
-                                    <div class="item-title-row">
-                                        <div class="item-title question-prompt"><?= $e($label) ?></div>
-                                        <?php if ($editing && ($question['can_edit'] || $isOwner)): ?>
-                                            <div class="item-after row-actions">
-                                                <?php if ($question['can_edit']): ?>
-                                                    <a class="link icon-only external" href="<?= $e($editUrl) ?>"
-                                                       aria-label="Edit: <?= $e($label) ?>" title="Edit"><?= View::icon('edit') ?></a>
-                                                <?php endif; ?>
-                                                <?php if ($isOwner): ?>
-                                                    <button class="link icon-only" type="button" data-question-menu
-                                                            data-question-id="<?= (int) $question['id'] ?>"
-                                                            data-status="<?= $e($question['status']) ?>"
-                                                            data-first="<?= $index === 0 ? '1' : '0' ?>"
-                                                            data-last="<?= $index === $lastIndex ? '1' : '0' ?>"
-                                                            aria-label="Review options: <?= $e($label) ?>"
-                                                            title="Review options"><?= View::icon('more') ?></button>
-                                                <?php endif; ?>
-                                            </div>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="item-subtitle">
-                                        <?= $e($question['author_name']) ?>
-                                        <?php if ($correct !== ''): ?>
-                                            · Answer: <strong><?= $e($correct) ?></strong>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="item-text question-meta">
-                                        <?= View::chip(...QuestionRepository::reviewLabel($question)) ?>
-                                        <span><?= $e(ucfirst(str_replace('_', ' ', (string) $question['type']))) ?> · <?= $e($question['points']) ?> pt<?= (float) $question['points'] === 1.0 ? '' : 's' ?></span>
-                                    </div>
-                                    <?php if ($question['feedback_text'] !== ''): ?>
-                                        <div class="feedback-note"><strong>Teacher:</strong> <?= nl2br($e($question['feedback_text'])) ?></div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                            <?php if ($isOwner && $editing): ?>
-                                <div class="sortable-handler" aria-label="Drag to reorder"></div>
-                            <?php endif; ?>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($isOwner && $editing): ?>
-            <form action="/questions/moderate.php" method="post" id="moderate-form" hidden>
-                <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
-                <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
-                <input type="hidden" name="question_id" value="">
-                <input type="hidden" name="status" value="">
-            </form>
-            <form action="/questions/move.php" method="post" id="move-form" hidden>
-                <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
-                <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
-                <input type="hidden" name="question_id" value="">
-                <input type="hidden" name="direction" value="">
-            </form>
-        <?php endif; ?>
+            <?php require dirname(__DIR__) . '/app/Views/question_list.php'; ?>
         <?php else: ?>
             <?php require dirname(__DIR__) . '/app/Views/quiz_mode.php'; ?>
         <?php endif; ?>
@@ -377,6 +222,14 @@ if ($room !== null && $user !== null && $isOwner) {
                                         <label class="item-title item-label" for="student-cap">Questions per student</label>
                                         <div class="item-input-wrap">
                                             <input id="student-cap" name="student_question_cap" type="number" min="1" max="100" value="<?= (int) $room['student_question_cap'] ?>" required>
+                                        </div>
+                                    </div>
+                                </li>
+                                <li class="item-content">
+                                    <div class="item-inner">
+                                        <div class="item-title">Classmates see answers while writing</div>
+                                        <div class="item-after">
+                                            <label class="toggle"><input type="checkbox" name="share_answers" value="1" aria-label="Classmates see answers while writing" <?= !empty($draftSettings['share_answers']) ? 'checked' : '' ?>><i class="toggle-icon"></i></label>
                                         </div>
                                     </div>
                                 </li>

@@ -278,17 +278,9 @@ button.link {
     opacity: 0.8;
 }
 
-/* ---- Question rows (F7 media-list) ---- */
-.media-list .item-title.question-prompt,
-.question-prompt {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+/* ---- Question cards: everything is shown in full so it can be judged in place ---- */
+.question-list .item-inner {
     white-space: normal;
-    text-overflow: clip;
-    font-weight: 600;
-    line-height: 1.3;
 }
 
 .question-meta {
@@ -296,29 +288,56 @@ button.link {
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 8px;
+    margin-bottom: 6px;
+    font-size: 13px;
 }
 
-.row-actions {
-    margin-top: -10px;
-    margin-bottom: -6px;
+.question-item .question-prompt-body p {
+    margin: 0 0 6px;
+}
+
+.answer-options {
+    margin: 0;
+    padding-left: 20px;
+    overflow-wrap: anywhere;
+}
+
+.answer-options li {
+    margin: 2px 0;
+}
+
+.answer-line {
+    margin: 4px 0;
+}
+
+.card-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    flex: none;
-    margin-left: 8px;
-    gap: 0;
+    gap: 8px;
+    margin-top: 8px;
 }
 
-.row-actions .link,
-.row-actions .button {
+.card-actions form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.card-actions .button {
+    width: auto;
+    padding: 0 12px;
+}
+
+.card-actions-end {
+    display: flex;
+    margin-left: auto;
+}
+
+.card-actions-end .link {
     width: 44px;
     height: 44px;
     padding: 0;
     justify-content: center;
-}
-
-.row-actions form {
-    display: inline-flex;
-    margin: 0;
 }
 
 /* ---- Floating action button clears the safe area ---- */
@@ -421,9 +440,8 @@ button.link {
 }
 
 /* ---- Publishing ---- */
-.activation-card h2 {
-    margin: 0 0 8px;
-    font-size: 18px;
+.activation-card p {
+    margin-top: 0;
 }
 
 .activation-card form {

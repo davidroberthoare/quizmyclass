@@ -98,7 +98,7 @@ $cai = new Person($base, 'student3');
 $settings = [
     'max_questions' => 40, 'student_question_cap' => 5, 'min_approved' => 5, 'open_at' => '', 'close_at' => '',
     'duration_minutes' => '', 'max_attempts' => 2, 'feedback_when' => 'immediate', 'show_score' => 1,
-    'show_correctness' => 1, 'show_correct_answers' => 1, 'show_explanations' => 1,
+    'show_correctness' => 1, 'show_correct_answers' => 1, 'show_explanations' => 1, 'share_answers' => 1,
 ];
 $newQuiz = static function (string $name, string $slug) use ($teacher): void {
     $teacher->post('/rooms/create.php', ['name' => $name, 'slug' => $slug]);

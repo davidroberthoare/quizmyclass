@@ -212,7 +212,13 @@ $check('student cannot change settings or activate', (function () use ($studentJ
     request('POST', '/rooms/lifecycle.php', $studentJar, ['csrf_token' => $tStudent, 'room_slug' => 'http-quiz', 'action' => 'activate']);
     return $value('SELECT name FROM rooms WHERE id = ?', [$rid]) === 'HTTP Quiz' && $value('SELECT state FROM rooms WHERE id = ?', [$rid]) === 'editing';
 })());
-$check('student cannot see correct answers or explanations while editing', (function () use ($studentJar): bool {
+$check('answers are shared with classmates by default', str_contains(request('GET', '/q/http-quiz', $studentJar)['body'], 'SECRET-EXPLANATION'));
+$check('a classmate cannot delete a question', (function () use ($studentJar, $tStudent, $value, $qid): bool {
+    request('POST', '/questions/delete.php', $studentJar, ['csrf_token' => $tStudent, 'room_slug' => 'http-quiz', 'question_id' => $qid]);
+    return (int) $value('SELECT COUNT(*) FROM questions WHERE id = ?', [$qid]) === 1;
+})());
+$db->exec("UPDATE rooms SET settings_json = '{\"share_answers\":false}' WHERE slug = 'http-quiz'");
+$check('with sharing off, students cannot see correct answers or explanations while editing', (function () use ($studentJar): bool {
     $page = request('GET', '/q/http-quiz', $studentJar);
     return $page['status'] === 200 && !str_contains($page['body'], 'SECRET-EXPLANATION') && !str_contains($page['body'], 'Paris')
         && str_contains($page['body'], 'DRAFT-PROMPT-TEXT');

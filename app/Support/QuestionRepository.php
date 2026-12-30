@@ -200,6 +200,33 @@ final class QuestionRepository
         });
     }
 
+    /** Students may delete their own questions until approved; the teacher may delete any. */
+    public function delete(int $questionId, int $roomId, int $actorId): void
+    {
+        $question = $this->findRaw($questionId);
+        if ((int) $question['room_id'] !== $roomId) {
+            throw new RuntimeException('Question does not belong to this quiz.');
+        }
+        $room = $this->editableRoom($roomId);
+        if ((int) $room['owner_id'] !== $actorId) {
+            if ((int) $question['author_id'] !== $actorId) {
+                throw new RuntimeException('You may delete only your own questions.');
+            }
+            if ($question['status'] === 'approved') {
+                throw new RuntimeException('Ask your teacher to remove an approved question.');
+            }
+        }
+
+        $this->transaction(function () use ($questionId, $roomId, $actorId, $question): void {
+            $this->database->prepare('DELETE FROM questions WHERE id = :id')->execute(['id' => $questionId]);
+            // Positions stay gap-free so drag-to-reorder keeps working.
+            $this->database->prepare(
+                'UPDATE questions SET position = position - 1 WHERE room_id = :room AND position > :position'
+            )->execute(['room' => $roomId, 'position' => $question['position']]);
+            $this->audit($actorId, $roomId, 'question.deleted', $questionId, ['author_id' => (int) $question['author_id']]);
+        });
+    }
+
     public function moderateAll(int $roomId, int $actorId, string $status): void
     {
         if (!in_array($status, ['approved', 'draft'], true)) {
@@ -320,9 +347,11 @@ final class QuestionRepository
         $statement->execute($parameters);
 
         $questions = $statement->fetchAll();
+        // Classmates see each other's answers while writing, unless the teacher turned that off.
+        $shared = !empty(QuizSettings::fromStored((string) $this->findRoom($roomId)['settings_json'])['share_answers']);
         foreach ($questions as &$question) {
             $question['can_edit'] = $owner || (int) $question['author_id'] === $viewerId;
-            $question['can_see_answer'] = $question['can_edit'];
+            $question['can_see_answer'] = $shared || $question['can_edit'];
             if (!$question['can_see_answer']) {
                 $question['answer_json'] = '';
                 $question['explanation_html'] = '';
