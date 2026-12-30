@@ -156,7 +156,9 @@
     // form.submit() fires no submit event, so remember on the way out of the page instead.
     window.addEventListener('pagehide', remember);
     const saved = Number(sessionStorage.getItem(`${storeKey}:scroll`));
-    if (saved > 0) {
+    // Only when coming back from an action here or from the editor, not on a fresh visit.
+    const from = document.referrer ? new URL(document.referrer).pathname : '';
+    if (saved > 0 && (from === window.location.pathname || from === '/questions/editor.php')) {
         scroller.scrollTop = saved;
     }
 

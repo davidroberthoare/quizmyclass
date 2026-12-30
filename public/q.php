@@ -52,6 +52,7 @@ try {
 $e = View::e(...);
 $google = new GoogleClient($runtime['config']);
 $stateColor = ['editing' => 'orange', 'active' => 'green', 'closed' => 'gray'];
+$counts = ['draft' => 0, 'approved' => 0, 'rejected' => 0, 'hidden' => 0];
 $isOwner = $role === 'owner';
 $editing = $room !== null && $room['state'] === 'editing';
 foreach ($roomQuestions as $row) {

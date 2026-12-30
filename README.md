@@ -34,6 +34,7 @@ php scripts/backup.php --keep=14
 php scripts/check-deployment.php
 php -d zend.assertions=1 -d assert.exception=1 tests/run.php
 php tests/http.php
+php tests/classroom.php   # a whole lesson against the running dev server; --slow adds timers
 curl http://127.0.0.1:8080/health.php
 ```
 
@@ -87,10 +88,18 @@ The buttons and `/auth/local.php` exist only when all of these hold:
 
 ## Collaborative question editing
 
-In an editable room, signed-in students can add and edit only their own
-questions. The room owner can edit any question, approve or reject it, hide it,
-and change its order. Correct answers and explanations are shown only to the
-question author and room owner.
+In an editable room, signed-in students can add, edit and (until approved)
+delete only their own questions. Their own questions are listed first, with any
+that need changes at the top, followed by the class's. The room owner can edit
+any question, approve it, send it back with a required note ("Needs changes"),
+hide it, delete it and change its order. A student's rewrite shows as
+"Resubmitted"; the owner's own edits keep the question's review state.
+
+By default classmates see each other's answers, explanations, review status and
+teacher notes while writing. The setting "Classmates see answers while writing"
+turns answers and explanations off. A "brief" setting states the topic and what
+makes a good question. The owner can preview the quiz as a student before
+activating it; a preview records nothing.
 
 The editor supports multiple choice, multiple select, true/false, short text
 with multiple accepted answers, and numeric questions with tolerance. Prompt
@@ -115,6 +124,16 @@ Question changes are audited and remain editable only while the room is in
    repeat attempts are supported, and every submission is kept separately.
 6. The student sees permitted feedback; the teacher sees the best score,
    attempts, per-question details, and item analysis.
+
+While a quiz is live, the results page lists every student who has opened the
+quiz link as not started, working or finished, and refreshes itself. Afterwards
+the teacher can sort students, change or undo a mark with a note, accept a
+typed answer for everyone who gave it, allow one student another attempt, and
+make a closed quiz live again. The page also counts the questions each student
+wrote, had approved and rewrote.
+
+Correct answers and explanations are held back while the student still has an
+attempt and the quiz is open.
 
 ## Status
 
@@ -369,12 +388,3 @@ not require Node, npm, a frontend compiler, or a PHP package manager.
 - Run accessibility and mobile viewport checks.
 - Exercise malformed/rich-text inputs and result privacy.
 - Complete a clean dev-to-live deployment rehearsal.
-
-## Project status
-
-The deployable foundation is implemented: environment configuration, SQLite
-WAL and foreign-key enforcement, repeatable migrations, consistent backups,
-local health checks, and an accessible mobile shell are in place. Google
-sign-in, allowlisted identity, room creation, role-aware routing, and complete
-question collaboration are implemented. Activation, immutable revisions,
-attempts, and results remain to be implemented.

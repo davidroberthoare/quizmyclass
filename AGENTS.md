@@ -72,6 +72,11 @@ not use a JavaScript build chain or package manager at runtime.
   responses, attempt history, best scores, and item analysis.
 - Feedback visibility is configurable by room and may be immediate, after
   reveal, or never.
+- Correct answers and explanations are never released while the student can
+  still take the live version (attempts left and quiz open, including the
+  late-submission grace period).
+- A teacher may override a mark; the automatic mark is kept so it can be
+  restored.
 
 ## Engineering rules
 

@@ -3,6 +3,9 @@
 Written 30 December 2026 after playing the full lesson as one teacher and three students, over HTTP
 and in a browser at phone (375 px) and laptop (1280 px) widths.
 
+**Status:** all six steps below were built on 30 December 2026. Sections 1 onward describe the app as it
+was before that work.
+
 The lesson: the class researches a topic, students write questions into a shared quiz, the teacher
 approves them or asks for a rewrite, the quiz goes live, students take it, the teacher watches and
 then marks, adjusts and follows up.

@@ -64,6 +64,11 @@ final class Person
     {
         curl_setopt_array($this->curl, [CURLOPT_URL => $this->base . $path, CURLOPT_HTTPGET => true]);
         $body = $this->send();
+        // A PHP warning printed into a page is a bug even when everything expected is also there.
+        if (preg_match('#<b>(Warning|Notice|Deprecated|Fatal error)</b>:.*#', $body, $w) === 1) {
+            fwrite(STDERR, "FAIL PHP error on {$path}: " . strip_tags($w[0]) . "\n");
+            exit(1);
+        }
         if (preg_match('/name="csrf_token" value="([a-f0-9]{64})"/', $body, $m) === 1) {
             $this->csrf = $m[1];
         }
