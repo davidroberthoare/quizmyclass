@@ -11,6 +11,9 @@ use RuntimeException;
 /** Validation and defaults for the per-quiz delivery settings stored in rooms.settings_json. */
 final class QuizSettings
 {
+    /** Seconds past a deadline during which answers are still accepted (clock skew, slow networks). */
+    public const GRACE_SECONDS = 10;
+
     public const FEEDBACK_WHEN = ['immediate', 'after_close', 'never'];
 
     /** @return array<string, mixed> */
@@ -108,8 +111,10 @@ final class QuizSettings
     public static function feedback(array $settings, string $roomState, string $nowUtc, bool $attemptsLeft = false): array
     {
         $when = (string) ($settings['feedback_when'] ?? 'immediate');
+        // Not "closed" until late answers can no longer arrive, or the key could be copied into them.
         $closed = $roomState !== 'active'
-            || (!empty($settings['close_at']) && $nowUtc >= (string) $settings['close_at']);
+            || (!empty($settings['close_at'])
+                && strtotime($nowUtc) > strtotime((string) $settings['close_at']) + self::GRACE_SECONDS);
         $visible = $when === 'immediate' || ($when === 'after_close' && $closed);
         // Answers would give a retry away, so they wait until no attempt remains or the quiz closes.
         $key = $visible && ($closed || !$attemptsLeft);

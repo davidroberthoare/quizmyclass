@@ -10,8 +10,7 @@ use RuntimeException;
 /** Student attempts: start/resume, autosave, grading, and expiry. Every attempt belongs to one revision. */
 final class AttemptRepository
 {
-    /** Seconds past the deadline during which an autosave is still accepted (clock skew, slow networks). */
-    private const GRACE_SECONDS = 10;
+    private const GRACE_SECONDS = QuizSettings::GRACE_SECONDS;
 
     public function __construct(private readonly PDO $database)
     {

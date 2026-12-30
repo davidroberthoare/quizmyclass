@@ -833,6 +833,15 @@ $tests['local test sign-in is offered only to this machine in development'] = st
     assert(LocalTestLogin::profile('admin') === null);
 };
 
+$tests['answers stay hidden until no late submission is possible'] = static function (): void {
+    $settings = ['close_at' => '2030-01-01T12:00:00Z', 'show_correct_answers' => true] + QuizSettings::defaults();
+    $at = static fn (string $now): bool => QuizSettings::feedback($settings, 'active', $now, true)['correct_answers'];
+    assert(!$at('2030-01-01T12:00:00Z'));
+    assert(!$at('2030-01-01T12:00:10Z'));
+    assert($at('2030-01-01T12:00:11Z'));
+    assert(QuizSettings::feedback($settings, 'closed', '2030-01-01T11:00:00Z', true)['correct_answers']);
+};
+
 $passed = 0;
 foreach ($tests as $name => $test) {
     try {
