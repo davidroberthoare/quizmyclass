@@ -200,12 +200,17 @@ final class QuizRepository
         return QuizSettings::fromStored((string) $revision['settings_json']);
     }
 
-    /** @return list<array<string, mixed>> */
-    private function approvedSnapshot(int $roomId): array
+    /**
+     * The approved questions as activation would freeze them.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function approvedSnapshot(int $roomId): array
     {
         $statement = $this->database->prepare(
-            "SELECT id, type, prompt_html, explanation_html, choices_json, answer_json, points " .
-            "FROM questions WHERE room_id = :id AND status = 'approved' ORDER BY position, id"
+            "SELECT q.id, q.type, q.prompt_html, q.explanation_html, q.choices_json, q.answer_json, q.points, " .
+            "u.display_name AS author_name FROM questions q JOIN users u ON u.id = q.author_id " .
+            "WHERE q.room_id = :id AND q.status = 'approved' ORDER BY q.position, q.id"
         );
         $statement->execute(['id' => $roomId]);
         $snapshot = [];
@@ -218,6 +223,7 @@ final class QuizRepository
                 'choices' => json_decode((string) $row['choices_json'], true) ?: [],
                 'answer' => json_decode((string) $row['answer_json'], true) ?: [],
                 'points' => (float) $row['points'],
+                'author' => (string) $row['author_name'],
             ];
         }
         return $snapshot;

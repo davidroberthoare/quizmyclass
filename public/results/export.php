@@ -40,10 +40,13 @@ $out = fopen('php://output', 'w');
 fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel reads accents correctly
 
 if ($type === 'students') {
-    fputcsv($out, ['Student', 'Email', 'Attempts', 'Best score', 'Max score', 'Best %', 'Last submitted (UTC)'], ',', '"', '');
-    foreach ($results->students((int) $revision['id'], (int) $user['id']) as $row) {
-        $percent = (float) $row['max_score'] > 0 ? round(100 * (float) $row['best_score'] / (float) $row['max_score'], 1) : 0;
-        fputcsv($out, [$safe($row['display_name']), $safe($row['email']), $row['attempts'], $row['best_score'], $row['max_score'], $percent, $row['last_at']], ',', '"', '');
+    fputcsv($out, ['Student', 'Email', 'Attempts', 'Best score', 'Max score', 'Best %', 'Last submitted (UTC)', 'Questions written', 'Approved', 'Rewritten'], ',', '"', '');
+    // The whole class for the latest version, so students who contributed but have not taken it are listed too.
+    $latest = (new QuizRepository($db))->latestRevision((int) $room['id']);
+    $class = $results->classList((int) $room['id'], (int) $revision['id'], (int) $user['id'], (int) $revision['id'] === (int) $latest['id']);
+    foreach ($class as $row) {
+        $percent = (float) $row['max_score'] > 0 ? round(100 * (float) $row['best_score'] / (float) $row['max_score'], 1) : '';
+        fputcsv($out, [$safe($row['display_name']), $safe($row['email']), $row['attempts'], $row['best_score'], $row['max_score'], $percent, $row['last_at'], $row['written'], $row['approved'], $row['rewritten']], ',', '"', '');
     }
 } else {
     fputcsv($out, ['Student', 'Email', 'Attempt', 'Status', 'Score', 'Max score', 'Submitted (UTC)'], ',', '"', '');

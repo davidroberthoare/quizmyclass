@@ -232,7 +232,7 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
     <div class="data-table card student-table">
         <table>
             <thead>
-                <tr><th>Student</th><th>Progress</th><th class="numeric-cell">Attempts</th><th class="numeric-cell">Best</th><th class="numeric-cell">%</th><th>Last submitted</th></tr>
+                <tr><th>Student</th><th>Progress</th><th class="numeric-cell">Attempts</th><th class="numeric-cell">Best</th><th class="numeric-cell">%</th><th>Last submitted</th><th>Questions</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($students as $row): ?>
@@ -262,6 +262,7 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
                         <td class="numeric-cell" data-label="Best"><?= $row['best_score'] === null ? '–' : $e($pts((float) $row['best_score'])) . ' / ' . $e($pts((float) $row['max_score'])) ?></td>
                         <td class="numeric-cell" data-label="Percent"><?= $percent ?></td>
                         <td data-label="Last submitted"><?= $row['last_at'] === null ? '–' : $e($when($row['last_at'])) ?></td>
+                        <td data-label="Questions"><?= $row['written'] ?> written, <?= $row['approved'] ?> approved<?= $row['rewritten'] > 0 ? ', ' . $row['rewritten'] . ' rewritten' : '' ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

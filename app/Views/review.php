@@ -26,6 +26,9 @@ foreach ($reviewQuestions as $number => $question):
                 <?php endif; ?>
             </div>
             <div class="review-prompt"><?= $question['prompt_html'] ?></div>
+            <?php if (($question['author'] ?? '') !== ''): ?>
+                <p class="form-hint review-author">Written by <?= View::e($question['author']) ?></p>
+            <?php endif; ?>
             <p class="review-line"><span><?= View::e($reviewAnswerLabel ?? 'Your answer') ?>:</span> <strong><?= View::e(Grader::describeResponse($question, $given)) ?></strong></p>
             <?php if ($reviewFlags['correct_answers'] && !$correct): ?>
                 <p class="review-line"><span>Correct answer:</span> <strong><?= View::e(Grader::describeCorrect($question)) ?></strong></p>

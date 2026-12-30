@@ -227,6 +227,13 @@ $check('joining needs a CSRF token', (function () use ($studentJar, $tStudent, $
     request('POST', '/rooms/join.php', $studentJar, ['room_slug' => 'http-quiz', 'csrf_token' => $tStudent]);
     return $refused && $members() >= 1;
 })());
+$check('students cannot open the teacher preview',
+    !str_contains(request('GET', '/quiz/preview.php?room=http-quiz', $studentJar)['body'], 'data-question='));
+$check('the teacher preview records no attempt', (function () use ($teacherJar, $value): bool {
+    $before = (int) $value('SELECT COUNT(*) FROM quiz_attempts');
+    $status = request('GET', '/quiz/preview.php?room=http-quiz', $teacherJar)['status'];
+    return $status === 200 && (int) $value('SELECT COUNT(*) FROM quiz_attempts') === $before;
+})());
 $check('a classmate cannot delete a question', (function () use ($studentJar, $tStudent, $value, $qid): bool {
     request('POST', '/questions/delete.php', $studentJar, ['csrf_token' => $tStudent, 'room_slug' => 'http-quiz', 'question_id' => $qid]);
     return (int) $value('SELECT COUNT(*) FROM questions WHERE id = ?', [$qid]) === 1;

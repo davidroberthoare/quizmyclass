@@ -71,6 +71,7 @@ final class ResultsRepository
         $open->execute(['rev' => $revisionId]);
         $working = array_column($open->fetchAll(), null, 'user_id');
 
+        $written = $this->contributions($roomId);
         $list = [];
         foreach ($statement->fetchAll() as $person) {
             $id = (int) $person['user_id'];
@@ -83,9 +84,37 @@ final class ResultsRepository
                 'state' => isset($working[$id]) ? 'working' : ($done === null ? 'not_started' : 'finished'),
                 'answered' => isset($working[$id]) ? (int) $working[$id]['answered'] : null,
                 'deadline_at' => $working[$id]['deadline_at'] ?? null,
-            ];
+            ] + ($written[$id] ?? ['written' => 0, 'approved' => 0, 'rewritten' => 0]);
         }
         return $list;
+    }
+
+    /**
+     * What each person added to the quiz. "Rewritten" means they changed a question after being asked to.
+     *
+     * @return array<int, array{written: int, approved: int, rewritten: int}>
+     */
+    private function contributions(int $roomId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT q.author_id, COUNT(*) AS written, ' .
+            "SUM(q.status = 'approved') AS approved, " .
+            'SUM(EXISTS (SELECT 1 FROM audit_events r JOIN audit_events u ON u.room_id = r.room_id AND u.id > r.id ' .
+            "WHERE r.room_id = q.room_id AND r.action = 'question.rejected' AND u.action = 'question.updated' " .
+            "AND u.actor_user_id = q.author_id AND json_extract(r.details_json, '$.question_id') = q.id " .
+            "AND json_extract(u.details_json, '$.question_id') = q.id)) AS rewritten " .
+            'FROM questions q WHERE q.room_id = :room GROUP BY q.author_id'
+        );
+        $statement->execute(['room' => $roomId]);
+        $result = [];
+        foreach ($statement->fetchAll() as $row) {
+            $result[(int) $row['author_id']] = [
+                'written' => (int) $row['written'],
+                'approved' => (int) $row['approved'],
+                'rewritten' => (int) $row['rewritten'],
+            ];
+        }
+        return $result;
     }
 
     /**

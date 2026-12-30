@@ -102,7 +102,7 @@ $cai = new Person($base, 'student3');
 $settings = [
     'max_questions' => 40, 'student_question_cap' => 5, 'min_approved' => 5, 'open_at' => '', 'close_at' => '',
     'duration_minutes' => '', 'max_attempts' => 2, 'feedback_when' => 'immediate', 'show_score' => 1,
-    'show_correctness' => 1, 'show_correct_answers' => 1, 'show_explanations' => 1, 'share_answers' => 1,
+    'show_correctness' => 1, 'show_correct_answers' => 1, 'show_explanations' => 1, 'share_answers' => 1, 'brief' => 'BRIEF-NOTE: water cycle, ask why not what.',
 ];
 $newQuiz = static function (string $name, string $slug) use ($teacher): void {
     $teacher->post('/rooms/create.php', ['name' => $name, 'slug' => $slug]);
@@ -149,6 +149,7 @@ $wanted('students see each other\'s answers while writing', str_contains($ana->g
 $wanted('students see each other\'s explanations while writing', str_contains($ben->get($room), 'ANA-EXPLANATION'));
 $wanted('a student\'s own questions are grouped first', preg_match('/data-group="mine".*data-group="class"/s', $cai->get($room)) === 1);
 $wanted('a student can delete their own question', str_contains($ana->get($room), '/questions/delete.php'));
+$wanted('students see the teacher\'s brief', str_contains($cai->get($room), 'BRIEF-NOTE'));
 if ($stop === 'review') {
     $finish($slug);
 }
@@ -179,6 +180,9 @@ $review($q['ana2'], 'approved');
 $teacher->post('/questions/save.php', ['room_slug' => $slug, 'question_id' => $q['ben2'], 'points' => '1', 'type' => 'numeric', 'prompt_html' => '<p>About what percentage of Earth\'s water is fresh?</p>', 'numeric_answer' => '3', 'numeric_tolerance' => '0.5']);
 $wanted('a teacher\'s own small edit keeps the question approved', $statusOf($teacher, $q['ben2']) === 'Approved');
 $review($q['ben2'], 'approved');
+
+$preview = $teacher->get('/quiz/preview.php?room=' . $slug);
+$wanted('teacher can preview the quiz as a student', str_contains($preview, 'data-question=') && !str_contains($preview, 'ANA-EXPLANATION'));
 
 // ---- 4. Live ----
 echo "\n4. Quiz goes live\n";
@@ -234,6 +238,7 @@ $ana->post('/quiz/submit.php', ['attempt_id' => $anaSecond]);
 $check('retries stop at the limit', $start($ana) === 0);
 $page = $ana->get('/quiz/attempt.php?id=' . $anaFirst);
 $check('correct answers and explanations show after the last attempt', str_contains($page, 'percolation') && str_contains($page, 'ANA-EXPLANATION'));
+$wanted('feedback after the quiz credits who wrote each question', str_contains($page, 'Written by Test Student 2'));
 
 // ---- 5. Results ----
 echo "\n5. Teacher marks and follows up\n";
@@ -242,6 +247,7 @@ $check('students cannot start after closing', $start($cai) === 0);
 $page = $teacher->get($results);
 $check('best score is kept, not the latest', preg_match('#Test Student 1.*?4 / 6#s', $page) === 1);
 $check('item analysis is shown', str_contains($page, '% correct'));
+$wanted('teacher sees what each student contributed', preg_match('/\d+ written, \d+ approved, 1 rewritten/', $page) === 1);
 $check('print button works under the site\'s security policy', !str_contains($page, 'onclick='));
 $wanted('teacher can sort the results', str_contains($page, 'sort='));
 $wanted('teacher sees what students typed for each short answer', str_contains($page, 'infiltraton'));

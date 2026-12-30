@@ -21,6 +21,7 @@ final class QuizSettings
     {
         return [
             'min_approved' => 1,
+            'brief' => '',
             'share_answers' => true,
             'open_at' => null,
             'close_at' => null,
@@ -62,6 +63,12 @@ final class QuizSettings
             throw new RuntimeException('Minimum approved questions must be between 1 and 500.');
         }
         $settings['min_approved'] = $min;
+
+        $brief = trim(is_string($input['brief'] ?? null) ? $input['brief'] : '');
+        if (mb_strlen($brief) > 1000) {
+            throw new RuntimeException('Keep the brief under 1000 characters.');
+        }
+        $settings['brief'] = $brief;
 
         foreach (['open_at', 'close_at'] as $field) {
             $settings[$field] = self::parseLocalDate((string) ($input[$field] ?? ''), $timezone);
@@ -134,7 +141,8 @@ final class QuizSettings
      */
     public static function keyReleasable(array $liveSettings, string $nowUtc, bool $attemptsLeft): bool
     {
-        $probe = ['feedback_when' => 'immediate', 'show_correct_answers' => true] + $liveSettings;
+        // The live version's own timing applies: "after close" and "never" both hold the key while it runs.
+        $probe = ['show_correct_answers' => true] + $liveSettings;
         return self::feedback($probe, 'active', $nowUtc, $attemptsLeft)['correct_answers'];
     }
 

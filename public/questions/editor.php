@@ -141,6 +141,13 @@ View::begin($runtime, [
     'wide' => true,
 ]);
 ?>
+<?php $brief = (string) \QuizMyClass\Support\QuizRepository::settingsFor($room)['brief']; ?>
+<?php if ($brief !== ''): ?>
+    <div class="block block-strong inset brief" role="note">
+        <strong>Brief</strong>
+        <p><?= nl2br($e($brief)) ?></p>
+    </div>
+<?php endif; ?>
 <?php if ($note !== ''): ?>
     <div class="block block-strong inset feedback-note" role="note">
         <strong><?= $question['status'] === 'rejected' ? 'Your teacher asks for changes' : 'Earlier note from your teacher' ?></strong>

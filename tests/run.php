@@ -846,6 +846,9 @@ $tests['answers stay hidden until no late submission is possible'] = static func
     assert(!QuizSettings::keyReleasable($live, '2030-02-01T00:00:00Z', true));
     assert(QuizSettings::keyReleasable($live, '2030-02-01T00:00:00Z', false));
     assert(QuizSettings::keyReleasable($settings, '2030-02-01T00:00:00Z', true));
+    assert(!QuizSettings::keyReleasable(['feedback_when' => 'after_close'] + $live, '2030-02-01T00:00:00Z', false));
+    assert(!QuizSettings::keyReleasable(['feedback_when' => 'never'] + $live, '2030-02-01T00:00:00Z', false));
+    assert(QuizSettings::keyReleasable(['feedback_when' => 'after_close'] + $settings, '2030-02-01T00:00:00Z', false));
 };
 
 $passed = 0;

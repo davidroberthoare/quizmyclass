@@ -139,11 +139,18 @@ View::begin($runtime, [
                     <input type="hidden" name="action" value="activate">
                     <button class="button button-fill" type="submit" <?= $problems === [] ? '' : 'disabled' ?>>Activate quiz</button>
                     <a class="button popup-open" href="#" data-popup="#room-settings">Quiz settings</a>
+                    <a class="button external" href="/quiz/preview.php?room=<?= $e(rawurlencode((string) $room['slug'])) ?>">Preview as student</a>
                 </form>
             </div>
         <?php endif; ?>
 
         <?php if ($editing): ?>
+            <?php if (($draftSettings['brief'] ?? '') !== ''): ?>
+                <div class="block block-strong inset brief" role="note">
+                    <strong>Brief</strong>
+                    <p><?= nl2br($e($draftSettings['brief'])) ?></p>
+                </div>
+            <?php endif; ?>
             <?php require dirname(__DIR__) . '/app/Views/question_list.php'; ?>
             <?php $pastAttempts = $isOwner ? [] : $attemptRepo->forUser((int) $room['id'], (int) $user['id']); ?>
             <?php if ($pastAttempts !== []): ?>
@@ -225,6 +232,14 @@ if ($room !== null && $user !== null && $isOwner) {
                         <div class="block-title">Collaboration</div>
                         <div class="list list-strong list-outline-ios list-dividers-ios inset">
                             <ul>
+                                <li class="item-content item-input">
+                                    <div class="item-inner">
+                                        <label class="item-title item-label" for="brief">Brief: the topic, and what makes a good question</label>
+                                        <div class="item-input-wrap">
+                                            <textarea id="brief" name="brief" rows="3" maxlength="1000"><?= $e($draftSettings['brief']) ?></textarea>
+                                        </div>
+                                    </div>
+                                </li>
                                 <li class="item-content item-input">
                                     <div class="item-inner">
                                         <label class="item-title item-label" for="max-questions">Maximum quiz questions</label>
