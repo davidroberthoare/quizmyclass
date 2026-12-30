@@ -73,6 +73,18 @@ addresses are intended for development.
 The checked-in Framework7 bundle is pinned to version 8.3.4. The application
 uses its bundled Dom7 utilities and requires no JavaScript package manager.
 
+### Local test accounts
+
+To try teacher and student roles without Google, sign out and use the **Local test
+accounts** buttons on the home page (one teacher, three students, no passwords).
+Whoever creates a quiz is its teacher. Use a private window to stay signed in as
+two accounts at once.
+
+The buttons and `/auth/local.php` exist only when all of these hold:
+`environment` is `development`, the app runs on PHP's built-in server
+(`php -S`, never Apache or PHP-FPM), the request comes from the same machine to
+`127.0.0.1` or `localhost`, and no proxy forwarded it.
+
 ## Collaborative question editing
 
 In an editable room, signed-in students can add and edit only their own

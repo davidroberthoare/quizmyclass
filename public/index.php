@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use QuizMyClass\Auth\GoogleClient;
+use QuizMyClass\Auth\LocalTestLogin;
 use QuizMyClass\Auth\Session;
 use QuizMyClass\Support\Csrf;
 use QuizMyClass\Support\Http;
@@ -44,6 +45,16 @@ if ($user === null): ?>
             <a class="button button-fill button-large external" href="/auth/google.php">Sign in with Google</a>
         <?php else: ?>
             <p><?= View::chip('Setup needed', 'orange') ?> Google sign-in is not configured yet.</p>
+        <?php endif; ?>
+        <?php if (LocalTestLogin::isAvailable($runtime['config'], $_SERVER)): ?>
+            <h2>Local test accounts</h2>
+            <p>Only offered on this computer in development.</p>
+            <form action="/auth/local.php" method="post">
+                <input type="hidden" name="csrf_token" value="<?= $e(Csrf::token()) ?>">
+                <?php foreach (LocalTestLogin::ACCOUNTS as $key => $name): ?>
+                    <p><button class="button button-tonal button-large" type="submit" name="account" value="<?= $e($key) ?>">Sign in as <?= $e($name) ?></button></p>
+                <?php endforeach; ?>
+            </form>
         <?php endif; ?>
     </section>
     <div class="list list-strong list-outline-ios list-dividers-ios inset feature-list">

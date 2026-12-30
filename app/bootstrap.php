@@ -27,6 +27,7 @@ require_once __DIR__ . '/Support/AdminRepository.php';
 require_once __DIR__ . '/Auth/Session.php';
 require_once __DIR__ . '/Auth/AccessPolicy.php';
 require_once __DIR__ . '/Auth/GoogleClient.php';
+require_once __DIR__ . '/Auth/LocalTestLogin.php';
 
 $root = dirname(__DIR__);
 $config = Config::load($root);

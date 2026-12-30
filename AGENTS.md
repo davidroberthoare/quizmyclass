@@ -38,6 +38,8 @@ not use a JavaScript build chain or package manager at runtime.
   Google sign-in.
 - Domain access is controlled by an environment-level Google Workspace
   allowlist. Development may allow approved personal accounts.
+- Approved exception: local development offers passwordless test accounts
+  (`app/Auth/LocalTestLogin.php`). Never loosen its local-only conditions.
 
 ### Collaboration
 

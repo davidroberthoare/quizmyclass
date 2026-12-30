@@ -19,7 +19,7 @@ $root = dirname(__DIR__);
 $temp = sys_get_temp_dir() . '/quizmyclass-http-' . bin2hex(random_bytes(6));
 mkdir($temp, 0700, true);
 file_put_contents($temp . '/config.php', "<?php return " . var_export([
-    'app' => ['environment' => 'test', 'debug' => false, 'session_secret' => str_repeat('h', 40), 'timezone' => 'UTC', 'base_url' => ''],
+    'app' => ['environment' => 'development', 'debug' => false, 'session_secret' => str_repeat('h', 40), 'timezone' => 'UTC', 'base_url' => ''],
     'database' => ['path' => $temp . '/test.sqlite3'],
     'paths' => ['backups' => $temp . '/backups', 'sessions' => $temp . '/sessions'],
 ], true) . ";\n");
@@ -151,6 +151,30 @@ $check('admin cannot be reached with a forged REMOTE_USER header', (function () 
 $home = request('GET', '/', $anonJar);
 $check('security headers are sent', str_contains($home['headers'], 'Content-Security-Policy')
     && str_contains($home['headers'], 'X-Frame-Options: DENY') && str_contains($home['headers'], 'nosniff'));
+
+// ---- Local test accounts (this server is local development, so they are offered) ----
+$localJar = tempnam(sys_get_temp_dir(), 'qmcjar');
+$tLocal = token($localJar);
+$signedInAs = static fn (string $name): bool => str_contains(request('GET', '/', $localJar)['body'], '<span class="user-chip">' . $name);
+request('POST', '/auth/local.php', $localJar, ['account' => 'student1', 'csrf_token' => 'x']);
+$check('test sign-in needs a CSRF token', !$signedInAs('Test Student 1'));
+request('POST', '/auth/local.php', $localJar, ['account' => 'nobody', 'csrf_token' => $tLocal]);
+$check('test sign-in accepts only listed accounts', (int) $value("SELECT COUNT(*) FROM users WHERE google_subject LIKE 'local-test:%'") === 0);
+request('POST', '/auth/local.php', $localJar, ['account' => 'student1', 'csrf_token' => $tLocal]);
+$check('test sign-in works locally', $signedInAs('Test Student 1'));
+$check('test sign-in is hidden and closed for any other host name', (function () use ($port): bool {
+    foreach (['/' => 200, '/auth/local.php' => 404] as $path => $expected) {
+        $handle = curl_init("http://127.0.0.1:$port$path");
+        curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['Host: quiz.example.org']]);
+        $body = (string) curl_exec($handle);
+        $status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        curl_close($handle);
+        if ($status !== $expected || str_contains($body, '/auth/local.php')) {
+            return false;
+        }
+    }
+    return true;
+})());
 
 // ---- CSRF ----
 $check('owner POST without a CSRF token changes nothing', (function () use ($teacherJar, $value, $qid): bool {

@@ -19,6 +19,7 @@ use QuizMyClass\Support\ResultsRepository;
 use QuizMyClass\Support\AdminRepository;
 use QuizMyClass\Auth\AccessPolicy;
 use QuizMyClass\Auth\GoogleClient;
+use QuizMyClass\Auth\LocalTestLogin;
 
 require_once dirname(__DIR__) . '/app/Support/Config.php';
 require_once dirname(__DIR__) . '/app/Support/Database.php';
@@ -37,6 +38,7 @@ require_once dirname(__DIR__) . '/app/Support/ResultsRepository.php';
 require_once dirname(__DIR__) . '/app/Support/AdminRepository.php';
 require_once dirname(__DIR__) . '/app/Auth/AccessPolicy.php';
 require_once dirname(__DIR__) . '/app/Auth/GoogleClient.php';
+require_once dirname(__DIR__) . '/app/Auth/LocalTestLogin.php';
 
 $root = dirname(__DIR__);
 $temporary = sys_get_temp_dir() . '/quizmyclass-tests-' . bin2hex(random_bytes(6));
@@ -108,6 +110,7 @@ $tests['backups are consistent and private'] = static function () use ($config):
     $backup = new Backup($database, $config['paths']['backups']);
     $path = $backup->create('foundation.sqlite3');
     assert(is_file($path));
+    clearstatcache(true, $path); // is_file() above can leave the pre-chmod mode cached
     assert((fileperms($path) & 0777) === 0600);
 
     $copy = new PDO('sqlite:' . $path);
@@ -768,6 +771,30 @@ $tests['collaboration protects ownership answers and moderation'] = static funct
     } catch (RuntimeException $exception) {
         assert(!str_contains($exception->getMessage(), 'Expected active-room edit'));
     }
+};
+
+$tests['local test sign-in is offered only to this machine in development'] = static function (): void {
+    $config = ['app' => ['environment' => 'development']];
+    $local = ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_HOST' => '127.0.0.1:8080'];
+    assert(LocalTestLogin::isAvailable($config, $local, 'cli-server'));
+    foreach (['production', 'test', ''] as $environment) {
+        assert(!LocalTestLogin::isAvailable(['app' => ['environment' => $environment]], $local, 'cli-server'));
+    }
+    foreach (['apache2handler', 'fpm-fcgi', 'cgi-fcgi', 'cli'] as $sapi) {
+        assert(!LocalTestLogin::isAvailable($config, $local, $sapi));
+    }
+    foreach ([
+        ['REMOTE_ADDR' => '192.168.1.20'],
+        ['HTTP_HOST' => 'quiz.example.org'],
+        ['HTTP_HOST' => 'localhost.example.org'],
+        ['HTTP_HOST' => ''],
+        ['HTTP_X_FORWARDED_FOR' => '203.0.113.5'],
+        ['HTTP_FORWARDED' => 'for=203.0.113.5'],
+    ] as $change) {
+        assert(!LocalTestLogin::isAvailable($config, $change + $local, 'cli-server'));
+    }
+    assert(LocalTestLogin::profile('student1')['sub'] === 'local-test:student1');
+    assert(LocalTestLogin::profile('admin') === null);
 };
 
 $passed = 0;
