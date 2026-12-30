@@ -207,7 +207,7 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
 </div>
 
 <?php
-if (QuizSettings::isOver(QuizRepository::revisionSettings($revision), (string) $room['state'], QuizRepository::now())):
+if ($results->quizIsOver((int) $room['id'])):
     require dirname(__DIR__) . '/app/Views/release_feedback.php';
 endif;
 ?>

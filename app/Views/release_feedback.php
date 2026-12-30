@@ -27,7 +27,7 @@ $fromSettings = array_map(
 endif;
 ?>
 <form action="/results/release.php" method="post" class="no-print"
-      data-confirm="Change what students can see for their submitted attempts? If you make this quiz live again, they may use what they have seen.">
+      data-confirm="Change what students can see for their submitted attempts? What you release is hidden while the quiz is live again, but they may remember what they have seen.">
     <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
     <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
     <input type="hidden" name="revision_id" value="<?= $revisionId ?>">

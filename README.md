@@ -154,7 +154,7 @@ User-facing text says "quiz"; the database and code still use `rooms` internally
 Once a quiz is closed (or past its close time), the results page has **What students
 can see**, where the teacher can show score, right/wrong marks, correct answers or
 explanations that the settings held back, and hide them again. The version's own
-settings are not changed.
+settings are not changed. Releases are paused while the quiz can be taken again.
 
 ## Super-admin
 

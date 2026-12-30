@@ -325,12 +325,41 @@ final class ResultsRepository
         });
     }
 
-    /** @return array<string, bool> what has been released on top of this version's settings */
+    /**
+     * Can nobody take the quiz any more? Judged by the version students get now: older versions can
+     * share questions with it, so their own timing says nothing.
+     */
+    public function quizIsOver(int $roomId): bool
+    {
+        $statement = $this->database->prepare(
+            'SELECT q.state, r.settings_json FROM rooms q JOIN quiz_revisions r ON r.room_id = q.id ' .
+            'WHERE q.id = :room ORDER BY r.revision_number DESC LIMIT 1'
+        );
+        $statement->execute(['room' => $roomId]);
+        $live = $statement->fetch();
+        return is_array($live) && QuizSettings::isOver(
+            QuizRepository::revisionSettings($live),
+            (string) $live['state'],
+            QuizRepository::now(),
+        );
+    }
+
+    /**
+     * What has been released on top of this version's settings. Releases are paused while the quiz can
+     * be taken again, so they never help a retry.
+     *
+     * @return array<string, bool>
+     */
     public function releasedFeedback(int $revisionId): array
     {
         $statement = $this->database->prepare('SELECT * FROM quiz_feedback_releases WHERE revision_id = :rev');
         $statement->execute(['rev' => $revisionId]);
         $row = $statement->fetch();
+        if (is_array($row)) {
+            $room = $this->database->prepare('SELECT room_id FROM quiz_revisions WHERE id = :rev');
+            $room->execute(['rev' => $revisionId]);
+            $row = $this->quizIsOver((int) $room->fetchColumn()) ? $row : false;
+        }
         $released = [];
         foreach (self::FEEDBACK_ITEMS as $item) {
             $released[$item] = is_array($row) && !empty($row[$item]);
@@ -347,17 +376,12 @@ final class ResultsRepository
     public function releaseFeedback(int $roomId, int $actorId, int $revisionId, array $items): void
     {
         $this->assertOwner($roomId, $actorId);
-        $statement = $this->database->prepare(
-            'SELECT r.settings_json, q.state FROM quiz_revisions r JOIN rooms q ON q.id = r.room_id ' .
-            'WHERE r.id = :rev AND r.room_id = :room'
-        );
+        $statement = $this->database->prepare('SELECT 1 FROM quiz_revisions WHERE id = :rev AND room_id = :room');
         $statement->execute(['rev' => $revisionId, 'room' => $roomId]);
-        $version = $statement->fetch();
-        if (!is_array($version)) {
+        if ($statement->fetchColumn() === false) {
             throw new RuntimeException('Quiz version not found.');
         }
-        $settings = QuizRepository::revisionSettings($version);
-        if (!QuizSettings::isOver($settings, (string) $version['state'], QuizRepository::now())) {
+        if (!$this->quizIsOver($roomId)) {
             throw new RuntimeException('Close the quiz before releasing more feedback.');
         }
         $values = [];

@@ -354,6 +354,12 @@ $check('only the owner can release feedback, and only once the quiz is over', (f
     $release($teacherJar, $tTeacher, $all);
     $after = request('GET', $attemptUrl, $studentJar)['body'];
     $other = request('GET', $attemptUrl, $otherJar)['status'];
+    $lifecycle = static fn (string $action) => request('POST', '/rooms/lifecycle.php', $teacherJar,
+        ['csrf_token' => $tTeacher, 'room_slug' => 'http-quiz', 'action' => $action]);
+    $lifecycle('open');
+    $liveAgain = request('GET', $attemptUrl, $studentJar)['body'];
+    $lifecycle('close');
+    $closedAgain = request('GET', $attemptUrl, $studentJar)['body'];
     $release($teacherJar, $tTeacher, []);
     $hidden = request('GET', $attemptUrl, $studentJar)['body'];
 
@@ -361,6 +367,8 @@ $check('only the owner can release feedback, and only once the quiz is over', (f
     return $whileLive === 0 && $refused === 0 && $other === 303
         && !str_contains($before, 'SECRET-EXPLANATION') && !str_contains($before, 'score-number')
         && str_contains($after, 'SECRET-EXPLANATION') && str_contains($after, 'score-number')
+        && !str_contains($liveAgain, 'SECRET-EXPLANATION') && !str_contains($liveAgain, 'score-number')
+        && str_contains($closedAgain, 'SECRET-EXPLANATION')
         && !str_contains($hidden, 'SECRET-EXPLANATION');
 })());
 
