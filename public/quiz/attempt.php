@@ -153,11 +153,18 @@ if ($inProgress):
 endif;
 
 // ---- Finished attempt: score and whatever feedback the quiz allows ----
-$flags = QuizSettings::feedback($settings, (string) $room['state'], QuizRepository::now(), $attempts->hasAttemptsLeft(
-    // While live, what matters is whether the version students can take now still has an attempt for them.
-    $room['state'] === 'active' ? (new QuizRepository($runtime['database']))->latestRevision((int) $room['id']) ?? $revision : $revision,
-    (int) $user['id'],
-));
+$now = QuizRepository::now();
+// While the quiz is live, what matters is the version students can take now.
+$live = $room['state'] === 'active'
+    ? (new QuizRepository($runtime['database']))->latestRevision((int) $room['id']) ?? $revision
+    : $revision;
+$attemptsLeft = $attempts->hasAttemptsLeft($live, (int) $user['id']);
+$flags = QuizSettings::feedback($settings, (string) $room['state'], $now, $attemptsLeft);
+if ($room['state'] === 'active'
+    && !QuizSettings::keyReleasable(QuizRepository::revisionSettings($live), $now, $attemptsLeft)
+) {
+    $flags['correct_answers'] = $flags['explanations'] = false;
+}
 $reviewAnswers = $attempts->gradedAnswers((int) $attempt['id']);
 ?>
 <div class="page-header">

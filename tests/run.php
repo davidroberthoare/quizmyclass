@@ -840,6 +840,12 @@ $tests['answers stay hidden until no late submission is possible'] = static func
     assert(!$at('2030-01-01T12:00:10Z'));
     assert($at('2030-01-01T12:00:11Z'));
     assert(QuizSettings::feedback($settings, 'closed', '2030-01-01T11:00:00Z', true)['correct_answers']);
+
+    // An expired old version must not give away answers while a newer one is live and can still be taken.
+    $live = ['close_at' => null] + $settings;
+    assert(!QuizSettings::keyReleasable($live, '2030-02-01T00:00:00Z', true));
+    assert(QuizSettings::keyReleasable($live, '2030-02-01T00:00:00Z', false));
+    assert(QuizSettings::keyReleasable($settings, '2030-02-01T00:00:00Z', true));
 };
 
 $passed = 0;

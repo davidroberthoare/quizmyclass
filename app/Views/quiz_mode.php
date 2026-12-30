@@ -59,7 +59,7 @@ $pts = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '')
         <?php endif; ?>
         <?php if ($room['state'] === 'closed'): ?>
             <form action="/rooms/lifecycle.php" method="post"
-                  data-confirm="Make this quiz live again? Students with attempts left can start.">
+                  data-confirm="Make this quiz live again? Students with attempts left can start, and may already have seen the correct answers while it was closed.">
                 <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
                 <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
                 <input type="hidden" name="action" value="open">

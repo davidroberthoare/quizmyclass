@@ -146,7 +146,7 @@ if ($studentId !== false && $studentId !== null):
     <?php endif; ?>
     <?php if ((int) QuizRepository::revisionSettings($revision)['max_attempts'] > 0 && $revisionId === (int) $revisions[0]['id']): ?>
         <form action="/results/allow.php" method="post" class="no-print"
-              data-confirm="Give <?= $e($student['display_name']) ?> one more attempt? Earlier attempts are kept.">
+              data-confirm="Give <?= $e($student['display_name']) ?> one more attempt? Earlier attempts are kept. They may already have seen the correct answers.">
             <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
             <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
             <input type="hidden" name="revision_id" value="<?= $revisionId ?>">

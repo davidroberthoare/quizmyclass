@@ -126,6 +126,18 @@ final class QuizSettings
         ];
     }
 
+    /**
+     * May the answer key be shown while this version is the one students can take? Used for attempts on
+     * older versions too, whose own close time says nothing about questions they share with the live one.
+     *
+     * @param array<string, mixed> $liveSettings
+     */
+    public static function keyReleasable(array $liveSettings, string $nowUtc, bool $attemptsLeft): bool
+    {
+        $probe = ['feedback_when' => 'immediate', 'show_correct_answers' => true] + $liveSettings;
+        return self::feedback($probe, 'active', $nowUtc, $attemptsLeft)['correct_answers'];
+    }
+
     private static function parseLocalDate(string $value, string $timezone): ?string
     {
         $value = trim($value);

@@ -22,7 +22,10 @@ document.addEventListener('submit', (event) => {
         return;
     }
     event.preventDefault();
-    window.quizMyClassApp.dialog.confirm(form.dataset.confirm, 'Please confirm', () => {
+    // The dialog renders HTML and the message can contain names people chose, so escape it here.
+    const message = document.createElement('div');
+    message.textContent = form.dataset.confirm;
+    window.quizMyClassApp.dialog.confirm(message.innerHTML, 'Please confirm', () => {
         form.dataset.confirmed = '1';
         form.submit();
     });
