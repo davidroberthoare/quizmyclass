@@ -81,11 +81,10 @@ $answerLabel = static function (array $question): string {
     }
     return '';
 };
-$statusColor = ['draft' => 'orange', 'approved' => 'green', 'rejected' => 'red', 'hidden' => 'gray'];
+$counts = ['draft' => 0, 'approved' => 0, 'rejected' => 0, 'hidden' => 0];
 $stateColor = ['editing' => 'orange', 'active' => 'green', 'closed' => 'gray'];
 $isOwner = $role === 'owner';
 $editing = $room !== null && $room['state'] === 'editing';
-$counts = array_fill_keys(array_keys($statusColor), 0);
 foreach ($roomQuestions as $row) {
     $counts[$row['status']] = ($counts[$row['status']] ?? 0) + 1;
 }
@@ -183,9 +182,9 @@ View::begin($runtime, [
         <div class="stats" role="group" aria-label="Question summary">
             <div class="stat"><strong><?= count($roomQuestions) ?></strong><span>of <?= (int) $room['max_questions'] ?> questions</span></div>
             <div class="stat"><strong><?= $counts['approved'] ?></strong><span>Approved</span></div>
-            <div class="stat"><strong><?= $counts['draft'] ?></strong><span>Draft</span></div>
+            <div class="stat"><strong><?= $counts['draft'] ?></strong><span>Waiting</span></div>
             <?php if ($isOwner): ?>
-                <div class="stat"><strong><?= $counts['rejected'] + $counts['hidden'] ?></strong><span>Rejected / hidden</span></div>
+                <div class="stat"><strong><?= $counts['rejected'] + $counts['hidden'] ?></strong><span>Needs changes / hidden</span></div>
             <?php endif; ?>
         </div>
 
@@ -269,9 +268,12 @@ View::begin($runtime, [
                                         <?php endif; ?>
                                     </div>
                                     <div class="item-text question-meta">
-                                        <?= View::chip(ucfirst((string) $question['status']), $statusColor[$question['status']] ?? 'gray') ?>
+                                        <?= View::chip(...QuestionRepository::reviewLabel($question)) ?>
                                         <span><?= $e(ucfirst(str_replace('_', ' ', (string) $question['type']))) ?> · <?= $e($question['points']) ?> pt<?= (float) $question['points'] === 1.0 ? '' : 's' ?></span>
                                     </div>
+                                    <?php if ($question['feedback_text'] !== ''): ?>
+                                        <div class="feedback-note"><strong>Teacher:</strong> <?= nl2br($e($question['feedback_text'])) ?></div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                             <?php if ($isOwner && $editing): ?>
@@ -312,7 +314,11 @@ if ($room !== null && $user !== null && $editing) {
 }
 $modals = '';
 if ($room !== null && $user !== null && $isOwner) {
-    ob_start(); ?>
+    ob_start();
+    if ($editing) {
+        require dirname(__DIR__) . '/app/Views/needs_changes.php';
+    }
+    ?>
     <div class="popup" id="room-settings" aria-label="Quiz settings">
         <div class="view">
             <div class="page">

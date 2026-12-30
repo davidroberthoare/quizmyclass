@@ -114,7 +114,9 @@ final class QuestionRepository
         }
         $questionData = $this->validate($input);
 
-        $this->transaction(function () use ($questionData, $questionId, $actorId, $question): void {
+        $status = $isOwner ? (string) $question['status'] : 'draft';
+
+        $this->transaction(function () use ($questionData, $questionId, $actorId, $question, $status): void {
             $statement = $this->database->prepare(
                 'UPDATE questions SET type = :type, prompt_html = :prompt_html, ' .
                 'explanation_html = :explanation_html, choices_json = :choices_json, ' .
@@ -128,7 +130,7 @@ final class QuestionRepository
                 'choices_json' => $questionData['choices_json'],
                 'answer_json' => $questionData['answer_json'],
                 'points' => $questionData['points'],
-                'status' => 'draft',
+                'status' => $status,
                 'updated_at' => gmdate('Y-m-d\TH:i:s\Z'),
                 'id' => $questionId,
             ]);
@@ -142,7 +144,26 @@ final class QuestionRepository
         return $updated;
     }
 
-    public function moderate(int $questionId, int $actorId, string $status): void
+    public const MAX_FEEDBACK = 1000;
+
+    /**
+     * The words and color used for a question's review state everywhere.
+     *
+     * @param array<string, mixed> $question
+     * @return array{0: string, 1: string}
+     */
+    public static function reviewLabel(array $question): array
+    {
+        return match ((string) $question['status']) {
+            'approved' => ['Approved', 'green'],
+            'rejected' => ['Needs changes', 'red'],
+            'hidden' => ['Hidden', 'gray'],
+            default => ($question['feedback_text'] ?? '') !== '' ? ['Resubmitted', 'blue'] : ['Waiting', 'orange'],
+        };
+    }
+
+    /** "rejected" means needs changes, and always carries a note telling the author what to change. */
+    public function moderate(int $questionId, int $actorId, string $status, string $feedback = ''): void
     {
         if (!in_array($status, ['draft', 'approved', 'rejected', 'hidden'], true)) {
             throw new RuntimeException('Moderation status is invalid.');
@@ -151,16 +172,31 @@ final class QuestionRepository
         $room = $this->editableRoom((int) $question['room_id']);
         $this->assertOwner($room, $actorId);
 
-        $this->transaction(function () use ($status, $questionId, $actorId, $question): void {
+        $feedback = trim($feedback);
+        if (mb_strlen($feedback) > self::MAX_FEEDBACK) {
+            throw new RuntimeException('Keep the note under ' . self::MAX_FEEDBACK . ' characters.');
+        }
+        if ($status === 'rejected' && $feedback === '') {
+            throw new RuntimeException('Write a note so the author knows what to change.');
+        }
+        // Hiding keeps the existing note; approving or returning to draft clears it unless a new one is sent.
+        $note = $feedback !== '' || $status !== 'hidden' ? $feedback : (string) $question['feedback_text'];
+
+        $this->transaction(function () use ($status, $note, $feedback, $questionId, $actorId, $question): void {
+            $now = gmdate('Y-m-d\TH:i:s\Z');
             $statement = $this->database->prepare(
-                'UPDATE questions SET status = :status, updated_at = :updated_at WHERE id = :id'
+                'UPDATE questions SET status = :status, feedback_text = :note, feedback_at = :noted_at, ' .
+                'updated_at = :updated_at WHERE id = :id'
             );
             $statement->execute([
                 'status' => $status,
-                'updated_at' => gmdate('Y-m-d\TH:i:s\Z'),
+                'note' => $note,
+                'noted_at' => $note === '' ? null : ($feedback !== '' ? $now : $question['feedback_at']),
+                'updated_at' => $now,
                 'id' => $questionId,
             ]);
-            $this->audit($actorId, (int) $question['room_id'], 'question.' . $status, $questionId);
+            $this->audit($actorId, (int) $question['room_id'], 'question.' . $status, $questionId,
+                $feedback === '' ? [] : ['feedback' => $feedback]);
         });
     }
 
@@ -174,8 +210,8 @@ final class QuestionRepository
 
         $this->transaction(function () use ($status, $roomId, $actorId): void {
             $statement = $this->database->prepare(
-                'UPDATE questions SET status = :status, updated_at = :updated_at ' .
-                'WHERE room_id = :room_id AND status = :from_status'
+                'UPDATE questions SET status = :status, feedback_text = \'\', feedback_at = NULL, ' .
+                'updated_at = :updated_at WHERE room_id = :room_id AND status = :from_status'
             );
             $statement->execute([
                 'status' => $status,
@@ -465,7 +501,8 @@ final class QuestionRepository
         }
     }
 
-    private function audit(int $actorId, int $roomId, string $action, int $questionId): void
+    /** @param array<string, mixed> $details */
+    private function audit(int $actorId, int $roomId, string $action, int $questionId, array $details = []): void
     {
         $statement = $this->database->prepare(
             'INSERT INTO audit_events (actor_user_id, room_id, action, created_at, details_json) ' .
@@ -477,7 +514,7 @@ final class QuestionRepository
             'action' => $action,
             'created_at' => gmdate('Y-m-d\TH:i:s\Z'),
             'details_json' => json_encode(
-                ['question_id' => $questionId],
+                ['question_id' => $questionId] + $details,
                 JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
             ),
         ]);

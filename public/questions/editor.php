@@ -127,6 +127,9 @@ if (!isset($types[$f['type']])) {
 }
 $e = View::e(...);
 $isNew = $question === null;
+$isOwner = (int) $room['owner_id'] === (int) $user['id'];
+$note = $isNew ? '' : (string) $question['feedback_text'];
+$submitLabel = $isNew ? 'Add question' : (!$isOwner && $question['status'] === 'rejected' ? 'Resubmit' : 'Save question');
 $slug = (string) $room['slug'];
 
 View::begin($runtime, [
@@ -138,6 +141,14 @@ View::begin($runtime, [
     'wide' => true,
 ]);
 ?>
+<?php if ($note !== ''): ?>
+    <div class="block block-strong inset feedback-note" role="note">
+        <strong><?= $question['status'] === 'rejected' ? 'Your teacher asks for changes' : 'Earlier note from your teacher' ?></strong>
+        <p><?= nl2br($e($note)) ?></p>
+    </div>
+<?php elseif (!$isOwner && !$isNew && $question['status'] === 'approved'): ?>
+    <p class="notice notice-error" role="note">This question is approved. Saving a change sends it back to your teacher.</p>
+<?php endif; ?>
 <form action="/questions/save.php" method="post" data-question-form>
     <input type="hidden" name="csrf_token" value="<?= $e(Csrf::token()) ?>">
     <input type="hidden" name="room_slug" value="<?= $e($slug) ?>">
@@ -282,7 +293,7 @@ View::begin($runtime, [
 
     <div class="editor-actions">
         <a class="button button-large external" href="/q/<?= $e(rawurlencode($slug)) ?>">Cancel</a>
-        <button class="button button-fill button-large" type="submit"><?= $isNew ? 'Add question' : 'Save question' ?></button>
+        <button class="button button-fill button-large" type="submit"><?= $e($submitLabel) ?></button>
     </div>
 </form>
 <?php

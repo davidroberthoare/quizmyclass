@@ -29,6 +29,26 @@
         });
     }
 
+    // ---- "Needs changes" sheet: a note is required, with quick phrases to build it ----
+    const changesPopup = document.querySelector('#needs-changes');
+    const askForChanges = (id) => {
+        if (!changesPopup) {
+            return;
+        }
+        changesPopup.querySelector('[name="question_id"]').value = id;
+        changesPopup.querySelector('textarea').value = '';
+        app.popup.open(changesPopup);
+    };
+    if (changesPopup) {
+        const note = changesPopup.querySelector('textarea');
+        changesPopup.querySelectorAll('[data-phrase]').forEach((chip) => {
+            chip.addEventListener('click', () => {
+                note.value = note.value.trim() === '' ? chip.dataset.phrase : `${note.value.trim()}. ${chip.dataset.phrase}`;
+                note.focus();
+            });
+        });
+    }
+
     // ---- Per-question review menu (owner) ----
     const moderateForm = document.querySelector('#moderate-form');
     const moveForm = document.querySelector('#move-form');
@@ -51,13 +71,13 @@
 
             const statusButtons = [
                 ['approved', 'Approve'],
-                ['rejected', 'Reject'],
+                ['rejected', 'Needs changes…'],
                 ['hidden', 'Hide from students'],
                 ['draft', 'Return to draft'],
             ].filter(([status]) => status !== current).map(([status, text]) => ({
                 text,
                 color: status === 'rejected' ? 'red' : (status === 'approved' ? 'green' : undefined),
-                onClick: setStatus(status),
+                onClick: status === 'rejected' ? () => askForChanges(id) : setStatus(status),
             }));
 
             const moveButtons = [];

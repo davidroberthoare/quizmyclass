@@ -100,9 +100,9 @@ $tests['migrations are repeatable'] = static function () use ($config): void {
     $database = Database::connect($config);
     $migrator = new Migrator($database, $config['paths']['migrations']);
     $applied = $migrator->migrate();
-    assert($applied === ['001_foundation', '002_identity_rooms', '003_questions', '004_quiz_delivery', '005_user_moderation']);
+    assert($applied === ['001_foundation', '002_identity_rooms', '003_questions', '004_quiz_delivery', '005_user_moderation', '006_question_feedback']);
     assert($migrator->migrate() === []);
-    assert($migrator->appliedCount() === 5);
+    assert($migrator->appliedCount() === 6);
 };
 
 $tests['backups are consistent and private'] = static function () use ($config): void {
@@ -115,7 +115,7 @@ $tests['backups are consistent and private'] = static function () use ($config):
 
     $copy = new PDO('sqlite:' . $path);
     $count = (int) $copy->query('SELECT COUNT(*) FROM qmc_migrations')->fetchColumn();
-    assert($count === 5);
+    assert($count === 6);
 };
 
 $tests['google profile identity follows stable subject'] = static function () use ($config): void {
@@ -312,7 +312,7 @@ $tests['bulk moderation only touches matching statuses and rejects non-owners'] 
     $draft = $make('draft');
     $rejected = $make('rejected');
     $hidden = $make('hidden');
-    $questions->moderate((int) $rejected['id'], (int) $owner['id'], 'rejected');
+    $questions->moderate((int) $rejected['id'], (int) $owner['id'], 'rejected', 'Try again.');
     $questions->moderate((int) $hidden['id'], (int) $owner['id'], 'hidden');
 
     $questions->moderateAll((int) $room['id'], (int) $owner['id'], 'approved');

@@ -664,3 +664,33 @@ button.link {
     width: auto;
     padding: 0 14px;
 }
+
+/* ---- Teacher notes on questions ---- */
+.feedback-note {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+div.item-inner .feedback-note {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-left: 4px solid var(--f7-theme-color);
+    border-radius: 6px;
+    background: rgba(127, 127, 127, 0.12);
+    font-size: 14px;
+}
+
+.phrase-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 16px 16px;
+}
+
+.phrase-list .button {
+    width: auto;
+    height: auto;
+    min-height: 36px;
+    padding: 4px 12px;
+    text-transform: none;
+}

@@ -46,6 +46,7 @@ try {
             (int) ($_POST['question_id'] ?? 0),
             (int) $user['id'],
             (string) ($_POST['status'] ?? ''),
+            is_string($_POST['feedback'] ?? null) ? $_POST['feedback'] : '',
         );
         Session::set('flash_success', 'Question status updated.');
     }

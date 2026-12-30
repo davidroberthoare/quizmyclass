@@ -84,8 +84,10 @@ try {
         if ($existing === null || (int) $existing['room_id'] !== (int) $room['id']) {
             throw new RuntimeException('Question does not belong to this quiz.');
         }
-        $repository->update($questionId, (int) $user['id'], $input);
-        Session::set('flash_success', 'Question saved and returned to draft.');
+        $saved = $repository->update($questionId, (int) $user['id'], $input);
+        Session::set('flash_success', (int) $room['owner_id'] === (int) $user['id']
+            ? 'Question saved.'
+            : ($saved['feedback_text'] !== '' ? 'Question resubmitted for review.' : 'Question saved and sent for review.'));
     }
 } catch (Throwable $exception) {
     Session::set('flash_error', Http::safeMessage($exception));
