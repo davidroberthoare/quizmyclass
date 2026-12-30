@@ -333,6 +333,37 @@ $check('the owner can change a mark within range and undo it', (function () use 
     return $tooHigh === 1.0 && $changed === 0.5 && $score() === 1.0;
 })());
 
+// ---- Releasing more feedback after closing ----
+$check('only the owner can release feedback, and only once the quiz is over', (function () use ($teacherJar, $tTeacher, $studentJar, $tStudent, $otherJar, $value, $attemptId, $attemptUrl, $db): bool {
+    $revision = (int) $value('SELECT revision_id FROM quiz_attempts WHERE id = ?', [$attemptId]);
+    $original = (string) $value('SELECT settings_json FROM quiz_revisions WHERE id = ?', [$revision]);
+    $set = $db->prepare('UPDATE quiz_revisions SET settings_json = ? WHERE id = ?');
+    $set->execute([json_encode(['feedback_when' => 'never'] + json_decode($original, true)), $revision]);
+    $release = static fn (string $jar, string $token, array $items) => request('POST', '/results/release.php', $jar,
+        ['csrf_token' => $token, 'room_slug' => 'http-quiz', 'revision_id' => $revision, 'release' => $items]);
+    $count = static fn (): int => (int) $value('SELECT COUNT(*) FROM quiz_feedback_releases');
+    $all = ['score', 'correctness', 'correct_answers', 'explanations'];
+
+    $release($teacherJar, $tTeacher, $all);
+    $whileLive = $count();
+    request('POST', '/rooms/lifecycle.php', $teacherJar, ['csrf_token' => $tTeacher, 'room_slug' => 'http-quiz', 'action' => 'close']);
+    $release($studentJar, $tStudent, $all);
+    $release($teacherJar, 'wrong-token', $all);
+    $refused = $count();
+    $before = request('GET', $attemptUrl, $studentJar)['body'];
+    $release($teacherJar, $tTeacher, $all);
+    $after = request('GET', $attemptUrl, $studentJar)['body'];
+    $other = request('GET', $attemptUrl, $otherJar)['status'];
+    $release($teacherJar, $tTeacher, []);
+    $hidden = request('GET', $attemptUrl, $studentJar)['body'];
+
+    $set->execute([$original, $revision]);
+    return $whileLive === 0 && $refused === 0 && $other === 303
+        && !str_contains($before, 'SECRET-EXPLANATION') && !str_contains($before, 'score-number')
+        && str_contains($after, 'SECRET-EXPLANATION') && str_contains($after, 'score-number')
+        && !str_contains($hidden, 'SECRET-EXPLANATION');
+})());
+
 // ---- Error hygiene ----
 $check('database errors never reach the browser', (function () use ($teacherJar, $db): bool {
     $db->exec('ALTER TABLE quiz_attempts RENAME TO quiz_attempts_hidden');

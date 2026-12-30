@@ -149,6 +149,13 @@ attempt and the quiz is open.
 
 User-facing text says "quiz"; the database and code still use `rooms` internally.
 
+### Releasing more feedback
+
+Once a quiz is closed (or past its close time), the results page has **What students
+can see**, where the teacher can show score, right/wrong marks, correct answers or
+explanations that the settings held back, and hide them again. The version's own
+settings are not changed.
+
 ## Super-admin
 
 The console lives at `/admin/` and is protected by Apache Basic auth, not Google

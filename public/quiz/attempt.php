@@ -10,6 +10,7 @@ use QuizMyClass\Support\Grader;
 use QuizMyClass\Support\Http;
 use QuizMyClass\Support\QuizRepository;
 use QuizMyClass\Support\QuizSettings;
+use QuizMyClass\Support\ResultsRepository;
 use QuizMyClass\Support\RoomRepository;
 use QuizMyClass\Support\View;
 
@@ -86,7 +87,8 @@ $live = $room['state'] === 'active'
     ? (new QuizRepository($runtime['database']))->latestRevision((int) $room['id']) ?? $revision
     : $revision;
 $attemptsLeft = $attempts->hasAttemptsLeft($live, (int) $user['id']);
-$flags = QuizSettings::feedback($settings, (string) $room['state'], $now, $attemptsLeft);
+$released = (new ResultsRepository($runtime['database']))->releasedFeedback((int) $revision['id']);
+$flags = QuizSettings::feedback($settings, (string) $room['state'], $now, $attemptsLeft, $released);
 if ($room['state'] === 'active'
     && !QuizSettings::keyReleasable(QuizRepository::revisionSettings($live), $now, $attemptsLeft)
 ) {

@@ -10,6 +10,8 @@ use RuntimeException;
 /** Teacher-facing reads over submitted attempts. The quiz owner's own attempts are excluded from statistics. */
 final class ResultsRepository
 {
+    public const FEEDBACK_ITEMS = ['score', 'correctness', 'correct_answers', 'explanations'];
+
     public function __construct(private readonly PDO $database)
     {
     }
@@ -320,6 +322,57 @@ final class ResultsRepository
                 'ON CONFLICT(revision_id, user_id) DO UPDATE SET extra = extra + 1'
             )->execute(['rev' => $revisionId, 'user' => $userId]);
             $this->audit($actorId, $roomId, 'results.extra_attempt', ['revision_id' => $revisionId, 'user_id' => $userId]);
+        });
+    }
+
+    /** @return array<string, bool> what has been released on top of this version's settings */
+    public function releasedFeedback(int $revisionId): array
+    {
+        $statement = $this->database->prepare('SELECT * FROM quiz_feedback_releases WHERE revision_id = :rev');
+        $statement->execute(['rev' => $revisionId]);
+        $row = $statement->fetch();
+        $released = [];
+        foreach (self::FEEDBACK_ITEMS as $item) {
+            $released[$item] = is_array($row) && !empty($row[$item]);
+        }
+        return $released;
+    }
+
+    /**
+     * Set what students may see for a finished quiz, beyond what its settings already show.
+     * Items left out are hidden again.
+     *
+     * @param list<string> $items
+     */
+    public function releaseFeedback(int $roomId, int $actorId, int $revisionId, array $items): void
+    {
+        $this->assertOwner($roomId, $actorId);
+        $statement = $this->database->prepare(
+            'SELECT r.settings_json, q.state FROM quiz_revisions r JOIN rooms q ON q.id = r.room_id ' .
+            'WHERE r.id = :rev AND r.room_id = :room'
+        );
+        $statement->execute(['rev' => $revisionId, 'room' => $roomId]);
+        $version = $statement->fetch();
+        if (!is_array($version)) {
+            throw new RuntimeException('Quiz version not found.');
+        }
+        $settings = QuizRepository::revisionSettings($version);
+        if (!QuizSettings::isOver($settings, (string) $version['state'], QuizRepository::now())) {
+            throw new RuntimeException('Close the quiz before releasing more feedback.');
+        }
+        $values = [];
+        foreach (self::FEEDBACK_ITEMS as $item) {
+            $values[$item] = in_array($item, $items, true) ? 1 : 0;
+        }
+        Database::transactional($this->database, function () use ($roomId, $actorId, $revisionId, $values): void {
+            $this->database->prepare(
+                'INSERT INTO quiz_feedback_releases (revision_id, score, correctness, correct_answers, explanations) ' .
+                'VALUES (:rev, :score, :correctness, :correct_answers, :explanations) ' .
+                'ON CONFLICT(revision_id) DO UPDATE SET score = excluded.score, correctness = excluded.correctness, ' .
+                'correct_answers = excluded.correct_answers, explanations = excluded.explanations, ' .
+                'released_at = CURRENT_TIMESTAMP'
+            )->execute(['rev' => $revisionId] + $values);
+            $this->audit($actorId, $roomId, 'results.feedback_released', ['revision_id' => $revisionId] + $values);
         });
     }
 

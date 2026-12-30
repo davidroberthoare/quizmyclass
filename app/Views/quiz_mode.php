@@ -28,7 +28,22 @@ $quizSettings = QuizRepository::revisionSettings($revision);
 $quizQuestions = QuizRepository::revisionQuestions($revision);
 $totalPoints = array_sum(array_map(static fn (array $q): float => (float) $q['points'], $quizQuestions));
 $availability = $attemptRepo->availability($room, $revision, (int) $user['id']);
-$feedback = QuizSettings::feedback($quizSettings, (string) $room['state'], $now);
+$resultsRepo = new ResultsRepository($runtime['database']);
+// Attempts may be from different versions, and each version has its own settings and releases.
+$showsScore = [];
+foreach ($attemptRepo->forUser((int) $room['id'], (int) $user['id']) as $row) {
+    $versionId = (int) $row['revision_id'];
+    $version = $versionId === (int) $revision['id'] ? $revision : $quizRepo->revision($versionId);
+    $showsScore[$versionId] ??= $version !== null && QuizSettings::feedback(
+        QuizRepository::revisionSettings($version),
+        (string) $room['state'],
+        $now,
+        false,
+        $resultsRepo->releasedFeedback($versionId),
+    )['score'];
+}
+$currentShowsScore = $showsScore[(int) $revision['id']]
+    ?? QuizSettings::feedback($quizSettings, (string) $room['state'], $now, false, $resultsRepo->releasedFeedback((int) $revision['id']))['score'];
 $myAttempts = $attemptRepo->forUser((int) $room['id'], (int) $user['id']);
 $maxAttempts = (int) $quizSettings['max_attempts'];
 $pts = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
@@ -58,6 +73,8 @@ $pts = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '')
             </form>
         <?php endif; ?>
         <?php if ($room['state'] === 'closed'): ?>
+            <a class="button button-small button-tonal external"
+               href="/results.php?room=<?= $e(rawurlencode((string) $room['slug'])) ?>#release"><span>Release feedback</span></a>
             <form action="/rooms/lifecycle.php" method="post"
                   data-confirm="Make this quiz live again? Students with attempts left can start, and may already have seen the correct answers while it was closed.">
                 <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
@@ -123,7 +140,7 @@ $pts = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '')
                                 <div class="item-after">
                                     <?php if ($attempt['status'] === 'in_progress'): ?>
                                         <?= View::chip('In progress', 'orange') ?>
-                                    <?php elseif ($feedback['score']): ?>
+                                    <?php elseif ($showsScore[(int) $attempt['revision_id']]): ?>
                                         <?= $e($pts((float) $attempt['score'])) ?> / <?= $e($pts((float) $attempt['max_score'])) ?>
                                     <?php else: ?>
                                         <?= View::chip('Submitted', 'green') ?>
@@ -137,9 +154,9 @@ $pts = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '')
             <?php endforeach; ?>
         </ul>
     </div>
-    <?php if (!$feedback['score'] && $quizSettings['feedback_when'] === 'after_close'): ?>
+    <?php if (!$currentShowsScore && $quizSettings['feedback_when'] === 'after_close'): ?>
         <p class="form-hint">Scores appear after the quiz closes.</p>
-    <?php elseif (!$feedback['score'] && $quizSettings['feedback_when'] === 'never'): ?>
+    <?php elseif (!$currentShowsScore && $quizSettings['feedback_when'] === 'never'): ?>
         <p class="form-hint">Your teacher has chosen not to show scores.</p>
     <?php endif; ?>
 <?php endif; ?>

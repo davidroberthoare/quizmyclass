@@ -206,6 +206,12 @@ $analysis = $results->itemAnalysis($revisionId, (int) $user['id'], $questions);
     <?php endif; ?>
 </div>
 
+<?php
+if (QuizSettings::isOver(QuizRepository::revisionSettings($revision), (string) $room['state'], QuizRepository::now())):
+    require dirname(__DIR__) . '/app/Views/release_feedback.php';
+endif;
+?>
+
 <div class="section-heading">
     <h2>Students</h2>
     <span class="no-print">

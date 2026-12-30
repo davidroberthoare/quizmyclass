@@ -115,22 +115,36 @@ final class QuizSettings
      * @param array<string, mixed> $settings
      * @return array{score: bool, correctness: bool, correct_answers: bool, explanations: bool}
      */
-    public static function feedback(array $settings, string $roomState, string $nowUtc, bool $attemptsLeft = false): array
-    {
+    public static function feedback(
+        array $settings,
+        string $roomState,
+        string $nowUtc,
+        bool $attemptsLeft = false,
+        array $released = [],
+    ): array {
         $when = (string) ($settings['feedback_when'] ?? 'immediate');
         // Not "closed" until late answers can no longer arrive, or the key could be copied into them.
-        $closed = $roomState !== 'active'
+        $closed = self::isOver($settings, $roomState, $nowUtc);
+        $visible = $when === 'immediate' || ($when === 'after_close' && $closed);
+        // What the settings show at this moment, plus anything the teacher has released since.
+        $shown = static fn (string $item): bool =>
+            ($visible && !empty($settings['show_' . $item])) || !empty($released[$item]);
+        // Answers would give a retry away, so they wait until no attempt remains or the quiz closes.
+        $keySafe = $closed || !$attemptsLeft;
+        return [
+            'score' => $shown('score'),
+            'correctness' => $shown('correctness'),
+            'correct_answers' => $keySafe && $shown('correct_answers'),
+            'explanations' => $keySafe && $shown('explanations'),
+        ];
+    }
+
+    /** Can students no longer take the quiz, with no late answers still on the way? */
+    public static function isOver(array $settings, string $roomState, string $nowUtc): bool
+    {
+        return $roomState !== 'active'
             || (!empty($settings['close_at'])
                 && strtotime($nowUtc) > strtotime((string) $settings['close_at']) + self::GRACE_SECONDS);
-        $visible = $when === 'immediate' || ($when === 'after_close' && $closed);
-        // Answers would give a retry away, so they wait until no attempt remains or the quiz closes.
-        $key = $visible && ($closed || !$attemptsLeft);
-        return [
-            'score' => $visible && !empty($settings['show_score']),
-            'correctness' => $visible && !empty($settings['show_correctness']),
-            'correct_answers' => $key && !empty($settings['show_correct_answers']),
-            'explanations' => $key && !empty($settings['show_explanations']),
-        ];
     }
 
     /**
