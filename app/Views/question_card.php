@@ -49,21 +49,23 @@ $points = (float) $question['points'];
                 <div class="feedback-note"><strong>Teacher:</strong> <?= nl2br($e($question['feedback_text'])) ?></div>
             <?php endif; ?>
             <div class="card-actions">
-                <?php if ($isOwner && $question['status'] !== 'approved'): ?>
-                    <form action="/questions/moderate.php" method="post">
-                        <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
-                        <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
-                        <input type="hidden" name="question_id" value="<?= $id ?>">
-                        <input type="hidden" name="status" value="approved">
-                        <button class="button button-small button-tonal color-green" type="submit"
-                                aria-label="Approve: <?= $e($label) ?>"><?= View::icon('check', 18) ?><span>Approve</span></button>
-                    </form>
-                <?php endif; ?>
-                <?php if ($isOwner): ?>
-                    <button class="button button-small button-tonal color-orange" type="button" data-needs-changes="<?= $id ?>"
-                            aria-label="Needs changes: <?= $e($label) ?>"><span>Needs changes</span></button>
-                <?php endif; ?>
-                <span class="card-actions-end">
+                <span class="card-review">
+                    <?php if ($isOwner && $question['status'] !== 'approved'): ?>
+                        <form action="/questions/moderate.php" method="post">
+                            <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
+                            <input type="hidden" name="room_slug" value="<?= $e($room['slug']) ?>">
+                            <input type="hidden" name="question_id" value="<?= $id ?>">
+                            <input type="hidden" name="status" value="approved">
+                            <button class="button button-small button-tonal color-green" type="submit"
+                                    aria-label="Approve: <?= $e($label) ?>"><?= View::icon('check', 18) ?><span>Approve</span></button>
+                        </form>
+                    <?php endif; ?>
+                    <?php if ($isOwner): ?>
+                        <button class="button button-small button-tonal color-orange" type="button" data-needs-changes="<?= $id ?>"
+                                aria-label="Needs changes: <?= $e($label) ?>"><span>Needs changes</span></button>
+                    <?php endif; ?>
+                </span>
+                <span class="card-icons">
                     <?php if ($question['can_edit']): ?>
                         <a class="link icon-only external" href="<?= $e($editUrl) ?>"
                            aria-label="Edit: <?= $e($label) ?>" title="Edit"><?= View::icon('edit') ?></a>

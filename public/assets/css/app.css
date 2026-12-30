@@ -283,6 +283,12 @@ button.link {
     white-space: normal;
 }
 
+/* A clear line between questions, so each row of buttons belongs to the question above it. */
+.question-list > ul > li:not([hidden]) ~ li:not([hidden]) {
+    border-top: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+    padding-top: 6px;
+}
+
 .question-meta {
     display: flex;
     flex-wrap: wrap;
@@ -314,7 +320,8 @@ button.link {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    justify-content: flex-end;
+    gap: 4px 8px;
     margin-top: 8px;
 }
 
@@ -323,17 +330,24 @@ button.link {
     margin: 0;
 }
 
-.card-actions .button {
-    width: auto;
-    padding: 0 12px;
-}
-
-.card-actions-end {
+/* Small and beside the icons, so they are not read as the question's status. */
+.card-review {
     display: flex;
-    margin-left: auto;
+    gap: 6px;
 }
 
-.card-actions-end .link {
+.card-review .button {
+    --f7-button-height: 28px;
+    --f7-button-font-size: 12px;
+    width: auto;
+    padding: 0 10px;
+}
+
+.card-icons {
+    display: flex;
+}
+
+.card-icons .link {
     width: 44px;
     height: 44px;
     padding: 0;
