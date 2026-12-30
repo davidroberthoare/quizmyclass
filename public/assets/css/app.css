@@ -520,6 +520,17 @@ button.link {
     margin: 12px 0 0;
 }
 
+/* Answer choices must be readable in full, never cut off with an ellipsis. */
+.question-card .item-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Dark mode uses pale status colors, so their text has to be dark to stay readable. */
+.dark .badge {
+    color: #1b1b1f;
+}
+
 /* ---- Review and results ---- */
 .score-card {
     text-align: center;

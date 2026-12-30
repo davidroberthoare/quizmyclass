@@ -28,6 +28,7 @@ $safe = static function (mixed $value): string {
     return $text !== '' && strpos("=+-@\t\r", $text[0]) !== false ? "'" . $text : $text;
 };
 
+(new \QuizMyClass\Support\AttemptRepository($db))->finalizeDueForRoom((int) $room['id']);
 $results = new ResultsRepository($db);
 $type = ($_GET['type'] ?? '') === 'attempts' ? 'attempts' : 'students';
 $name = preg_replace('/[^a-z0-9-]+/', '', (string) $room['slug']) . '-v' . (int) $revision['revision_number'] . '-' . $type . '.csv';

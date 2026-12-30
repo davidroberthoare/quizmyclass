@@ -153,7 +153,7 @@ if ($inProgress):
 endif;
 
 // ---- Finished attempt: score and whatever feedback the quiz allows ----
-$flags = QuizSettings::feedback($settings, (string) $room['state'], QuizRepository::now());
+$flags = QuizSettings::feedback($settings, (string) $room['state'], QuizRepository::now(), $attempts->hasAttemptsLeft($revision, (int) $user['id']));
 $reviewAnswers = $attempts->gradedAnswers((int) $attempt['id']);
 ?>
 <div class="page-header">
@@ -179,6 +179,10 @@ $reviewAnswers = $attempts->gradedAnswers((int) $attempt['id']);
             ? 'Your answers are in. Results appear after the quiz closes.'
             : 'Your answers are in.' ?>
     </div>
+<?php endif; ?>
+<?php if ($settings['feedback_when'] !== 'never' && !$flags['correct_answers'] && !$flags['explanations']
+    && (!empty($settings['show_correct_answers']) || !empty($settings['show_explanations']))): ?>
+    <p class="form-hint">Correct answers and explanations appear once you have no attempts left or the quiz closes.</p>
 <?php endif; ?>
 <a class="button button-large external review-back" href="<?= $e($backUrl) ?>">Back to quiz</a>
 <?php

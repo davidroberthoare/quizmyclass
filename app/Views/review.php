@@ -23,7 +23,7 @@ foreach ($reviewQuestions as $number => $question):
                 <?php endif; ?>
             </div>
             <div class="review-prompt"><?= $question['prompt_html'] ?></div>
-            <p class="review-line"><span>Your answer:</span> <strong><?= View::e(Grader::describeResponse($question, $given)) ?></strong></p>
+            <p class="review-line"><span><?= View::e($reviewAnswerLabel ?? 'Your answer') ?>:</span> <strong><?= View::e(Grader::describeResponse($question, $given)) ?></strong></p>
             <?php if ($reviewFlags['correct_answers'] && !$correct): ?>
                 <p class="review-line"><span>Correct answer:</span> <strong><?= View::e(Grader::describeCorrect($question)) ?></strong></p>
             <?php endif; ?>

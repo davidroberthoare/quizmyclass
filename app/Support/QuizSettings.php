@@ -104,17 +104,19 @@ final class QuizSettings
      * @param array<string, mixed> $settings
      * @return array{score: bool, correctness: bool, correct_answers: bool, explanations: bool}
      */
-    public static function feedback(array $settings, string $roomState, string $nowUtc): array
+    public static function feedback(array $settings, string $roomState, string $nowUtc, bool $attemptsLeft = false): array
     {
         $when = (string) ($settings['feedback_when'] ?? 'immediate');
         $closed = $roomState !== 'active'
             || (!empty($settings['close_at']) && $nowUtc >= (string) $settings['close_at']);
         $visible = $when === 'immediate' || ($when === 'after_close' && $closed);
+        // Answers would give a retry away, so they wait until no attempt remains or the quiz closes.
+        $key = $visible && ($closed || !$attemptsLeft);
         return [
             'score' => $visible && !empty($settings['show_score']),
             'correctness' => $visible && !empty($settings['show_correctness']),
-            'correct_answers' => $visible && !empty($settings['show_correct_answers']),
-            'explanations' => $visible && !empty($settings['show_explanations']),
+            'correct_answers' => $key && !empty($settings['show_correct_answers']),
+            'explanations' => $key && !empty($settings['show_explanations']),
         ];
     }
 

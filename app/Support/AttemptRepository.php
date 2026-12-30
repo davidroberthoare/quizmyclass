@@ -159,6 +159,14 @@ final class AttemptRepository
         if ($question === null) {
             throw new RuntimeException('That question is not part of this quiz.');
         }
+        $this->storeAnswer($attemptId, $question, $raw);
+        return $attempt;
+    }
+
+    /** @param array<string, mixed> $question snapshot question */
+    private function storeAnswer(int $attemptId, array $question, mixed $raw): void
+    {
+        $questionId = (int) $question['id'];
         $value = Grader::normalize($question, $raw);
         if ($value === null) {
             $this->database
@@ -176,34 +184,62 @@ final class AttemptRepository
                 'now' => QuizRepository::now(),
             ]);
         }
-        return $attempt;
     }
 
     /**
-     * Submit an attempt. Optional final answers (question id => raw answer) are saved first.
+     * Submit an attempt. Optional final answers (question id => raw answer) are saved first, including
+     * those sent in the grace period after the deadline (the page submits itself when the timer ends).
      *
      * @param array<int|string, mixed> $finalAnswers
      * @return array<string, mixed>
      */
     public function submit(int $attemptId, int $userId, array $finalAnswers = []): array
     {
-        $attempt = $this->findOwned($attemptId, $userId);
+        $attempt = $this->find($attemptId);
+        if ($attempt === null || (int) $attempt['user_id'] !== $userId) {
+            throw new RuntimeException('Attempt not found.');
+        }
         if ($attempt['status'] !== 'in_progress') {
             return $attempt;
         }
-        Database::transactional($this->database, function () use ($attempt, $userId, $finalAnswers): void {
+        if ($this->pastDeadline($attempt, self::GRACE_SECONDS)) {
+            return $this->finalizeIfDue($attempt);
+        }
+        $status = $this->pastDeadline($attempt, 0) ? 'expired' : 'submitted';
+        Database::transactional($this->database, function () use ($attempt, $finalAnswers, $status): void {
+            $questions = $this->questionMap($attempt);
             foreach ($finalAnswers as $questionId => $raw) {
-                if (is_numeric($questionId)) {
-                    try {
-                        $this->saveAnswer((int) $attempt['id'], $userId, (int) $questionId, $raw);
-                    } catch (RuntimeException) {
-                        // A stale or unknown question id must not block the submission.
-                    }
+                // A stale or unknown question id must not block the submission.
+                if (is_numeric($questionId) && isset($questions[(int) $questionId])) {
+                    $this->storeAnswer((int) $attempt['id'], $questions[(int) $questionId], $raw);
                 }
             }
-            $this->gradeAndClose($attempt, 'submitted');
+            $this->gradeAndClose($attempt, $status);
         });
         return $this->find($attemptId) ?? $attempt;
+    }
+
+    /** Grade every attempt in a quiz whose time has run out, so students who walked away still show up. */
+    public function finalizeDueForRoom(int $roomId): void
+    {
+        $statement = $this->database->prepare(
+            "SELECT * FROM quiz_attempts WHERE room_id = :room AND status = 'in_progress' AND deadline_at IS NOT NULL"
+        );
+        $statement->execute(['room' => $roomId]);
+        foreach ($statement->fetchAll() as $attempt) {
+            if ($this->pastDeadline($attempt, self::GRACE_SECONDS)) {
+                $this->finalizeIfDue($attempt);
+            }
+        }
+    }
+
+    /** True while the student can still start (or finish) another attempt at this version. */
+    public function hasAttemptsLeft(array $revision, int $userId): bool
+    {
+        $max = (int) QuizRepository::revisionSettings($revision)['max_attempts'];
+        return $max === 0
+            || $this->openAttempt((int) $revision['id'], $userId) !== null
+            || $this->attemptCount((int) $revision['id'], $userId) < $max;
     }
 
     /**

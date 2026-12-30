@@ -35,6 +35,7 @@ $pts = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, '.', '')
 ?>
 <?php if ($isOwner): ?>
     <?php
+    $attemptRepo->finalizeDueForRoom((int) $room['id']);
     $summary = (new ResultsRepository($runtime['database']))->summary((int) $revision['id'], (int) $user['id']);
     ?>
     <div class="stats" role="group" aria-label="Results summary">

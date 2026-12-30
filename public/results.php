@@ -28,6 +28,7 @@ if ($room === null || (int) $room['owner_id'] !== (int) $user['id']) {
 $quiz = new QuizRepository($db, $timezone);
 $results = new ResultsRepository($db);
 $attemptsRepo = new AttemptRepository($db);
+$attemptsRepo->finalizeDueForRoom((int) $room['id']);
 $revisions = $results->revisions((int) $room['id']);
 $slugUrl = rawurlencode((string) $room['slug']);
 $backUrl = '/q/' . $slugUrl;
@@ -59,7 +60,7 @@ View::begin($runtime, [
         <h1><?= $e($room['name']) ?></h1>
         <div class="meta">Results</div>
     </div>
-    <button class="button button-small button-tonal no-print" type="button" onclick="window.print()">Print</button>
+    <button class="button button-small button-tonal no-print" type="button" data-print>Print</button>
 </div>
 <?php
 if ($revision === null):
@@ -134,6 +135,7 @@ if ($studentId !== false && $studentId !== null):
     }
     $reviewQuestions = array_map(static fn (array $q): array => $byId[(int) $q['id']], $presented);
     $reviewAnswers = $attemptsRepo->gradedAnswers((int) $selected['id']);
+    $reviewAnswerLabel = 'Student\'s answer';
     $reviewFlags = ['score' => true, 'correctness' => true, 'correct_answers' => true, 'explanations' => true];
     require dirname(__DIR__) . '/app/Views/review.php';
     ?>
