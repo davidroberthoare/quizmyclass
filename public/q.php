@@ -35,9 +35,6 @@ try {
             (int) $room['id'],
             (int) $user['id'],
         );
-        if ($user !== null && $role !== 'owner') {
-            $rooms->join((int) $room['id'], (int) $user['id']);
-        }
         // Outside editing mode nobody sees the question list; viewers get quiz mode instead.
         $roomQuestions = ($user === null || $room['state'] !== 'editing')
             ? []
@@ -82,6 +79,7 @@ View::begin($runtime, [
 ?>
 <div
     data-room-page
+    <?php if ($user !== null && !$isOwner): ?>data-join<?php endif; ?>
     <?php if ($room !== null): ?>data-room-slug="<?= $e($room['slug']) ?>" data-room-csrf="<?= $e($csrf) ?>"<?php endif; ?>
 >
 <?php if ($room === null): ?>

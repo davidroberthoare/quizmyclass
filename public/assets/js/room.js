@@ -11,6 +11,15 @@
     let currentFilter = 'all';
     const csrfToken = page.dataset.roomCsrf;
 
+    // ---- A student opening the quiz joins its class list (see public/rooms/join.php) ----
+    if (page.hasAttribute('data-join') && roomSlug && csrfToken) {
+        fetch('/rooms/join.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            body: new URLSearchParams({ csrf_token: csrfToken, room_slug: roomSlug }),
+        }).catch(() => {}); // Not worth interrupting the student; the next visit tries again.
+    }
+
     // ---- Copy the room link ----
     const copyButton = page.querySelector('[data-copy-link]');
     if (copyButton) {

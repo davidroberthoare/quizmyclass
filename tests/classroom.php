@@ -67,6 +67,10 @@ final class Person
         if (preg_match('/name="csrf_token" value="([a-f0-9]{64})"/', $body, $m) === 1) {
             $this->csrf = $m[1];
         }
+        // The quiz page's script joins a student to the class; do the same here.
+        if (preg_match('/\sdata-join\s.*?data-room-slug="([^"]+)"/s', $body, $m) === 1) {
+            $this->post('/rooms/join.php', ['room_slug' => $m[1]]);
+        }
         return $body;
     }
 

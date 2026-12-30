@@ -213,6 +213,20 @@ $check('student cannot change settings or activate', (function () use ($studentJ
     return $value('SELECT name FROM rooms WHERE id = ?', [$rid]) === 'HTTP Quiz' && $value('SELECT state FROM rooms WHERE id = ?', [$rid]) === 'editing';
 })());
 $check('answers are shared with classmates by default', str_contains(request('GET', '/q/http-quiz', $studentJar)['body'], 'SECRET-EXPLANATION'));
+$members = static fn (): int => (int) $value(
+    "SELECT COUNT(*) FROM room_memberships m JOIN rooms r ON r.id = m.room_id WHERE r.slug = 'http-quiz' AND m.role = 'student'");
+$check('loading a quiz page does not add anyone to the class list', (function () use ($studentJar, $members): bool {
+    $before = $members();
+    request('GET', '/q/http-quiz', $studentJar);
+    return $members() === $before;
+})());
+$check('joining needs a CSRF token', (function () use ($studentJar, $tStudent, $members): bool {
+    $before = $members();
+    request('POST', '/rooms/join.php', $studentJar, ['room_slug' => 'http-quiz', 'csrf_token' => 'forged']);
+    $refused = $members() === $before;
+    request('POST', '/rooms/join.php', $studentJar, ['room_slug' => 'http-quiz', 'csrf_token' => $tStudent]);
+    return $refused && $members() >= 1;
+})());
 $check('a classmate cannot delete a question', (function () use ($studentJar, $tStudent, $value, $qid): bool {
     request('POST', '/questions/delete.php', $studentJar, ['csrf_token' => $tStudent, 'room_slug' => 'http-quiz', 'question_id' => $qid]);
     return (int) $value('SELECT COUNT(*) FROM questions WHERE id = ?', [$qid]) === 1;
